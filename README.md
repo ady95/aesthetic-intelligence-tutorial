@@ -1,0 +1,70 @@
+# aesthetic-intelligence-tutorial
+
+위키독스 책 「[AI는 아름다움을 어떻게 판단하는가?](https://wikidocs.net/book/22426)」의 연구 실험·재현 코드입니다.
+
+책의 각 연구 장(03~09장)에서 수행한 특성 추출, VLM 벤치마크, 선호도 학습, 순위 실험을 이 저장소의 코드로 재현할 수 있습니다. 예제 데이터는 AI로 생성한 가상 인물(합성 인물)만 사용합니다.
+
+## 구성
+
+```
+src/aesthetic_intel/   공통 모듈
+  config.py            경로·API 설정 (.env)
+  synthetic.py         합성 인물 데이터 로더
+  vlm.py               VLM 호출 래퍼 (OpenAI Responses API, 이미지 입력)
+  records.py           실험 실행 기록 (일자·모델 ID·데이터 규모·커밋)
+experiments/           장별 실험 코드 (ch03~ch09)
+scripts/check_env.py   환경 점검
+notebooks/             분석 노트북
+data/                  예제 데이터 (git 미추적, data/README.md 참고)
+results/               실험 산출물 (git 미추적)
+tests/
+```
+
+| 폴더 | 책 | 연구 질문 |
+|---|---|---|
+| `experiments/ch03_features` | 03장 미적 특성의 정량화 | RQ1 |
+| `experiments/ch04_vlm` | 04장 멀티모달 AI의 미적 판단 능력 | RQ5 |
+| `experiments/ch05_dataset` | 05장 자체 미적 평가 데이터셋 구축 | RQ2~RQ4 |
+| `experiments/ch06_preference` | 06장 개인화 미적 평가 모델 | RQ6 |
+| `experiments/ch07_ontology` | 07장 미적 온톨로지 | RQ7 |
+| `experiments/ch08_engine` | 08장 Aesthetic Intelligence Engine | RQ8 |
+| `experiments/ch09_transfer` | 09장 범용성 검증 | RQ9 |
+
+## 시작하기
+
+[uv](https://docs.astral.sh/uv/)와 Python 3.11~3.12가 필요합니다.
+
+```bash
+uv sync                      # 기본 패키지 + 개발 도구
+cp .env.example .env         # OPENAI_API_KEY, OPENAI_MODEL 입력
+uv run python scripts/check_env.py
+uv run pytest
+```
+
+장별로 필요한 패키지는 extra로 나눠 두었습니다.
+
+```bash
+uv sync --extra features     # 03장: MediaPipe, OpenCV, scikit-image
+uv sync --extra stats        # 05~06장: statsmodels, scikit-learn, pingouin
+uv sync --extra bayes        # 06장: PyMC
+uv sync --extra ml           # 06·08장: PyTorch, OpenCLIP, LightGBM, XGBoost
+```
+
+GPU에서 PyTorch를 쓰려면 사용하는 CUDA 버전에 맞는 PyTorch 빌드를 설치하세요.
+
+VLM 호출까지 확인하려면 다음을 실행합니다. 합성 인물 1장을 API로 보냅니다.
+
+```bash
+uv run python scripts/check_env.py --api
+```
+
+## 데이터와 개인정보
+
+- 예제 데이터는 AI로 생성한 가상 인물 사진입니다. 준비 방법과 사용 규칙은 [data/README.md](data/README.md)를 보세요.
+- 합성 인물 manifest의 속성은 생성 프롬프트의 의도값이며 정답 라벨이 아닙니다.
+- 실제 참여자의 얼굴 이미지와 개인별 평가 원자료는 이 저장소에 포함하지 않습니다.
+- 이 연구는 사람의 외모에 점수를 매기지 않습니다. 평가 대상은 "사람과 스타일의 관계"입니다.
+
+## AI 활용 안내
+
+이 저장소의 코드는 Claude Code(AI)를 활용해 작성합니다. 책에 실린 실험 수치는 이 코드로 직접 실행한 결과이며, 실행 기록(일자·모델 ID·데이터 규모·커밋)은 `results/<실험>/run.json`에 남깁니다.

@@ -1,0 +1,27 @@
+# 비밀 정보
+.env
+*.local.*
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# 데이터와 실험 산출물 (git에 넣지 않는다)
+data/*
+!data/README.md
+results/
+mlruns/
+mlartifacts/
+*.ckpt
+*.safetensors
+
+# OS·편집기
+.DS_Store
+Thumbs.db
+.obsidian/
+.vscode/
