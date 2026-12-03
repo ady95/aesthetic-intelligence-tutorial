@@ -28,10 +28,11 @@ stats = [
 bayes = ["pymc>=5.16"]
 # 03-4·05장: 시뮬레이션 플랫폼 배치 렌더 (설치된 Chrome 사용)
 render = ["playwright>=1.45"]
-# 03장 눈썹 분할, 06·08장 임베딩·Learning-to-Rank (torch는 아래 CUDA 인덱스에서 설치)
+# 03장 눈썹 분할, 04-2 로컬 VLM, 06·08장 임베딩·Learning-to-Rank (torch는 아래 CUDA 인덱스에서 설치)
 ml = [
     "torch>=2.4",
-    "transformers>=4.45",
+    "transformers>=4.57",  # Qwen3-VL
+    "accelerate>=1.0",
     "open-clip-torch>=2.26",
     "lightgbm>=4.5",
     "xgboost>=2.1",

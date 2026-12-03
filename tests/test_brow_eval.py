@@ -38,3 +38,13 @@ def test_icc_matrix_matches_two_rater_form():
     assert icc_a1_matrix(np.c_[x, y]) == pytest.approx(icc_a1(x, y))
     m = np.c_[x, x, x]
     assert icc_a1_matrix(m + rng.normal(size=m.shape) * 1e-6) == pytest.approx(1.0, abs=1e-6)
+
+
+def test_local_prompt_template_and_extract():
+    p = be.prompt_with_schema()
+    assert p.startswith(be.PROMPT)
+    assert all(f'"{k}"' in p for k in be.ATTRIBUTES)
+    noisy = "```json\n" + _sample() + "\n```"
+    assert be.parse(be.extract_json(noisy)).fit == 5
+    with pytest.raises(ValueError):
+        be.extract_json("JSON 없음")

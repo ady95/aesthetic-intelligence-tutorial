@@ -74,6 +74,27 @@ class BrowRating:
     reasons: list[str]
 
 
+def prompt_with_schema() -> str:
+    """구조화 출력을 지원하지 않는 모델(로컬 VLM)용: 채워 넣을 JSON 틀을 프롬프트에 붙인다.
+
+    JSON 스키마 원문을 주면 작은 모델은 스키마를 그대로 되풀이하는 경우가 있어(04-2 예비 시험),
+    값 자리만 비운 틀을 준다. 응답은 parse()로 같은 범위 검증을 거친다.
+    """
+    attrs = ", ".join(f'"{k}": <1~5 정수>' for k in ATTRIBUTES)
+    template = ('{"attributes": {' + attrs + '}, "image_quality": <1~5 정수>, '
+                '"reasons": ["<근거 문장>"], "fit": <1~7 정수>}')
+    return (PROMPT + "\n출력 형식: 아래 틀의 <...> 자리를 채운 JSON 객체 하나만 출력합니다. "
+            "다른 글이나 코드 블록 표시는 쓰지 않습니다.\n" + template)
+
+
+def extract_json(text: str) -> str:
+    """응답에서 첫 번째 JSON 객체 부분만 잘라 낸다 (코드 블록 표시 등 제거)."""
+    i, j = text.find("{"), text.rfind("}")
+    if i < 0 or j < i:
+        raise ValueError("JSON 객체 없음")
+    return text[i:j + 1]
+
+
 def parse(text: str) -> BrowRating:
     """구조화 출력 JSON을 검증해 읽는다. 범위를 벗어나면 ValueError."""
     d = json.loads(text)

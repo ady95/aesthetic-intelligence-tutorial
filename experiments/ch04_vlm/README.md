@@ -2,7 +2,7 @@
 
 연구 질문: RQ5 (최신 멀티모달 AI는 미적 판단을 잘하는가)
 
-상태: 04-1 완료 (03-4 렌더 44장 + 원본 4장). 인간 평가와의 일치도(04-5)는 05장 평가 수집 후.
+상태: 04-1·04-2 완료 (03-4 렌더 44장 + 원본 4장). 인간 평가와의 일치도(04-5)는 05장 평가 수집 후.
 
 ## 실행
 
@@ -13,7 +13,19 @@ uv run python experiments/ch04_vlm/04_1_vlm_pipeline.py \
     --batch data/renders/03_4_<배치ID> --measured results/<03-4 분석 폴더>/renders.csv
 uv run python experiments/ch04_vlm/04_1_vlm_pipeline.py --analyze results/<04-1 폴더> \
     --measured results/<03-4 분석 폴더>/renders.csv   # 재분석만
+
+# 04-2: API 모델 8종 → 로컬 모델(GPU) → 분석
+uv run python experiments/ch04_vlm/04_2_model_compare.py --batch data/renders/03_4_<배치ID> \
+    --measured results/<03-4 분석 폴더>/renders.csv --api
+uv run python experiments/ch04_vlm/04_2_model_compare.py --batch data/renders/03_4_<배치ID> \
+    --measured results/<03-4 분석 폴더>/renders.csv --resume results/<04-2 폴더> \
+    --local --cache-dir <모델 저장 위치>
+uv run python experiments/ch04_vlm/04_2_model_compare.py --measured results/<03-4 분석 폴더>/renders.csv \
+    --analyze results/<04-2 폴더> --prev results/<04-1 폴더>
 ```
+
+로컬 VLM(`src/aesthetic_intel/local_vlm.py`)은 가중치 revision을 고정하고 transformers의 Hub 커널 자동 다운로드를
+끈다(`USE_HUB_KERNELS=NO`). Windows에서 시스템 메모리 여유가 적으면 8B(17.5GB) 로딩이 실패한다 → 04-2는 4B 사용.
 
 평가 프롬프트와 응답 스키마는 `src/aesthetic_intel/brow_eval.py` (버전 `PROMPT_VERSION`, 해시는 run.json에 기록).
 VLM은 temperature를 고정할 수 없으므로 같은 이미지를 반복 호출해 일관성을 잰다.
@@ -31,6 +43,17 @@ VLM은 temperature를 고정할 수 없으므로 같은 이미지를 반복 호�
 - 어울림 분산: 얼굴 51%, 디자인 6%, 얼굴×디자인 26%, 반복 17% → 절대 점수 어울림은 사람에 반응
 - 자연스러움: 렌더 2.8 vs 원본 5.0. 어울림-자연스러움 ρ 0.66 [0.38, 0.88] (얼굴 안 0.36)
 - 근거 문장: 머리카락 96%, 눈매 80% 언급 (색소 고정으로 머리색 대비 지적 반복)
+
+## 04-2 결과 (2026-12-03, `04_2_model_compare.py`, 이미지 48장 × 3회 × 모델 9종, 단가 기준일 2026-12-03)
+
+- 수집: 1,296건 중 1,295건 (gpt-6.2-astra 1건 빈 응답 2회). Qwen3-VL-4B는 JSON 틀 프롬프트로 144/144 형식 준수
+  - JSON 스키마 원문을 붙이면 4B가 스키마를 되풀이 → 값 자리만 비운 틀로 변경 (`prompt_with_schema`)
+- 1,000건 비용(USD): astra 31.82 / 6.2-astra 26.97 / 6-sol 7.43 / 6.2-sol 6.74 / 6.1-sol 6.22 / terra 3.01 / 5.6-luna 0.74 / 6-luna 0.33
+- 일관성 있는 6종(astra·sol·terra, 어울림 ICC 0.74~0.93): 얼굴 몫 42~69% > 디자인 몫 5~18%, 렌더 자연스러움 2.7~3.5
+- luna 2종·Qwen 4B: 어울림 거의 6점 고정(ICC −0.03~0.56), 반복 잡음 30~69%, 렌더를 원본처럼 자연스럽다고 판단
+- 형태 방향(16쌍): 최고 gpt-6.2-sol 10, 측정 파이프라인 16, Qwen 4B 0. 단가-지각 ρ −0.03
+- 모델 쌍 어울림 순위상관: 9종 중앙값 0.21, 일관성 6종 0.80 → 얼굴 평균 제거 후 0.41
+- gpt-6.1-terra 04-1 vs 04-2 이미지별 어울림 ICC 0.904 [0.818, 0.956]
 
 ## 실험 계획
 
