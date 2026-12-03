@@ -65,15 +65,36 @@ def icc_a1(x: np.ndarray, y: np.ndarray) -> float:
     return float((msr - mse) / (msr + (k - 1) * mse + k * (msc - mse) / n))
 
 
+N_BOOT = 2000
+SEED = 0
+
+
+def bootstrap_ci(stat, *samples, paired: bool = True) -> tuple[float, float]:
+    """백분위 부트스트랩 95% 신뢰구간. paired=True면 같은 인덱스를 함께 재표집한다."""
+    rng = np.random.default_rng(SEED)
+    vals = []
+    for _ in range(N_BOOT):
+        if paired:
+            idx = rng.integers(0, len(samples[0]), len(samples[0]))
+            vals.append(stat(*(s[idx] for s in samples)))
+        else:
+            vals.append(stat(*(s[rng.integers(0, len(s), len(s))] for s in samples)))
+    lo, hi = np.nanpercentile(vals, [2.5, 97.5])
+    return float(lo), float(hi)
+
+
 def agreement(name: str, test: str, x, y) -> dict:
     x, y = np.asarray(x, float), np.asarray(y, float)
     ok = np.isfinite(x) & np.isfinite(y)
     x, y = x[ok], y[ok]
     sd = float(np.std(x, ddof=1))
     mad = float(np.mean(np.abs(x - y)))
+    lo, hi = bootstrap_ci(icc_a1, x, y)
     return {
         "feature": name, "test": test, "n": len(x),
         "icc_a1": icc_a1(x, y),
+        "icc_ci_low": lo,
+        "icc_ci_high": hi,
         "mean_abs_diff": mad,
         "between_face_sd": sd,
         "noise_ratio": mad / sd if sd > 0 else float("nan"),
@@ -101,25 +122,35 @@ def reliability(orig: pd.DataFrame, flip: pd.DataFrame, half: pd.DataFrame) -> p
 
 # ---------------------------------------------------------------- 의도-측정 점검
 def intent_check(df: pd.DataFrame, faces) -> pd.DataFrame:
-    """manifest 의도값(프롬프트 문구)으로 나눈 집단의 측정값 비교. 의도값은 정답 라벨이 아니다."""
+    """manifest 의도값(프롬프트 문구)으로 나눈 집단의 측정값 비교. 의도값은 정답 라벨이 아니다.
+
+    두께 비교는 랜드마크·분할 모두 '가림 없는 눈썹이 1개 이상인 인물'로 대상을 맞춘다.
+    """
     brows = {f.face_id: str(f.intended.get("brows", "")).lower() for f in faces}
+    clear = df["seg_clear_sides"] > 0
     checks = [
-        ("brow_thickness", "thick/bushy", "thin/sparse", *THICK),
-        ("seg_thickness", "thick/bushy", "thin/sparse", *THICK),
-        ("seg_area", "thick/bushy", "thin/sparse", *THICK),
+        ("brow_thickness", "thick/bushy", "thin/sparse", *THICK, clear),
+        ("seg_thickness", "thick/bushy", "thin/sparse", *THICK, clear),
+        ("seg_area", "thick/bushy", "thin/sparse", *THICK, clear),
         ("brow_arch_height", "arch", "straight",
-         lambda t: "arch" in t, lambda t: "straight" in t),
+         lambda t: "arch" in t, lambda t: "straight" in t, clear),
     ]
     rows = []
-    for col, name_a, name_b, is_a, is_b in checks:
-        valid = df[np.isfinite(df[col].astype(float))]
+    for col, name_a, name_b, is_a, is_b, keep in checks:
+        valid = df[keep & np.isfinite(df[col].astype(float))]
         a = valid[[is_a(brows[i]) for i in valid["face_id"]]]
         b = valid[[is_b(brows[i]) for i in valid["face_id"]]]
-        p = mannwhitneyu(a[col], b[col]).pvalue if len(a) > 1 and len(b) > 1 else float("nan")
+        enough = len(a) > 1 and len(b) > 1
+        p = mannwhitneyu(a[col], b[col]).pvalue if enough else float("nan")
+        lo, hi = (bootstrap_ci(lambda u, v: np.median(u) - np.median(v),
+                               a[col].to_numpy(float), b[col].to_numpy(float), paired=False)
+                  if enough else (float("nan"), float("nan")))
         rows.append({
             "feature": col,
             "group_a": name_a, "n_a": len(a), "median_a": a[col].median(),
             "group_b": name_b, "n_b": len(b), "median_b": b[col].median(),
+            "median_diff": a[col].median() - b[col].median(),
+            "diff_ci_low": lo, "diff_ci_high": hi,
             "mannwhitney_p": p,
             "ids_a": " ".join(a["face_id"]), "ids_b": " ".join(b["face_id"]),
         })
@@ -204,9 +235,11 @@ def validity_summary(df: pd.DataFrame) -> dict:
     iou = np.concatenate([df["seg_landmark_iou_L"], df["seg_landmark_iou_R"]]).astype(float)
     ok = np.isfinite(seg_t)
     rho = spearmanr(lm_t[ok], seg_t[ok])
+    lo, hi = bootstrap_ci(lambda u, v: spearmanr(u, v).statistic, lm_t[ok], seg_t[ok])
     return {
         "visible_sides": int(ok.sum()),
         "landmark_vs_seg_thickness_spearman": round(float(rho.statistic), 3),
+        "landmark_vs_seg_thickness_spearman_ci": [round(lo, 3), round(hi, 3)],
         "landmark_vs_seg_thickness_p": round(float(rho.pvalue), 4),
         "landmark_thickness_median": round(float(np.median(lm_t[ok])), 4),
         "seg_thickness_median": round(float(np.median(seg_t[ok])), 4),
@@ -230,7 +263,8 @@ def main() -> None:
                 "face_parser_revision": PARSER_REVISION[:12]},
         data={"dataset": "synthetic_v1", "faces": len(faces)},
         params={"variants": ["original", "flip_lr", "downscale_50"], "normalization": "IOD",
-                "brow_classes": list(BROW_CLASSES), "min_visible_area_iod2": MIN_AREA_IOD2},
+                "brow_classes": list(BROW_CLASSES), "min_visible_area_iod2": MIN_AREA_IOD2,
+                "bootstrap": {"n": N_BOOT, "seed": SEED, "ci": "percentile 95%"}},
     )
 
     parser = FaceParser()
@@ -247,6 +281,8 @@ def main() -> None:
                                  for _, d in variants)
 
     orig.to_csv(run_dir / "features.csv", index=False, encoding="utf-8-sig")
+    pd.concat([d for _, d in variants]).to_csv(
+        run_dir / "features_variants.csv", index=False, encoding="utf-8-sig")
     rel = reliability(orig_ok, flip_ok, half_ok)
     rel.to_csv(run_dir / "reliability.csv", index=False, encoding="utf-8-sig")
     intent = intent_check(orig_ok, [f for f in faces if f.face_id in ok_ids])
