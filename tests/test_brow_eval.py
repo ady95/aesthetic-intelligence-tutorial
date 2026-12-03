@@ -48,3 +48,16 @@ def test_local_prompt_template_and_extract():
     assert be.parse(be.extract_json(noisy)).fit == 5
     with pytest.raises(ValueError):
         be.extract_json("JSON 없음")
+
+
+def test_prompt_variants_are_additive():
+    # base는 04-1~04-3의 abs_v1과 같아야 한다 (기준선 비교)
+    assert be.abs_prompt("base") == be.PROMPT
+    for v, (rubric, knowledge, crop) in be.VARIANTS.items():
+        p = be.abs_prompt(v)
+        assert p.startswith(be.PROMPT)
+        assert (be.RUBRIC in p) == rubric
+        assert (be.KNOWLEDGE in p) == knowledge
+        assert (be.CROP_NOTE in p) == crop
+    assert be.PAIR_PROMPT_V2.startswith(be.PAIR_PROMPT)
+    assert len(be.variants_sha256()) == 16

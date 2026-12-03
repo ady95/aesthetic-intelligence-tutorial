@@ -2,7 +2,7 @@
 
 연구 질문: RQ5 (최신 멀티모달 AI는 미적 판단을 잘하는가)
 
-상태: 04-1~04-3 완료 (03-4 렌더 44장 + 원본 4장). 인간 평가와의 일치도(04-5)는 05장 평가 수집 후.
+상태: 04-1~04-4 완료 (03-4 렌더 44장 + 원본 4장). 인간 평가와의 일치도(04-5)는 05장 평가 수집 후.
 
 ## 실행
 
@@ -26,6 +26,10 @@ uv run python experiments/ch04_vlm/04_2_model_compare.py --measured results/<03-
 # 04-3: 쌍 비교·목록 평가 (절대 평가는 04-2 결과 재사용)
 uv run python experiments/ch04_vlm/04_3_relative_eval.py --batch data/renders/03_4_<배치ID> \
     --measured results/<03-4 분석 폴더>/renders.csv --abs results/<04-2 폴더>
+
+# 04-4: 프롬프트 변형 5종(절대 평가) + 순서 무관 지시(쌍 비교). base 재측정 비교에 04-2, pair_v1 비교에 04-3 결과 사용
+uv run python experiments/ch04_vlm/04_4_prompt_knowledge.py --batch data/renders/03_4_<배치ID> \
+    --measured results/<03-4 분석 폴더>/renders.csv --abs results/<04-2 폴더> --rel results/<04-3 폴더>
 ```
 
 로컬 VLM(`src/aesthetic_intel/local_vlm.py`)은 가중치 revision을 고정하고 transformers의 Hub 커널 자동 다운로드를
@@ -70,6 +74,19 @@ VLM은 temperature를 고정할 수 없으므로 같은 이미지를 반복 호�
 - 두 모델 얼굴 안 일치도: 절대 0.444 → 쌍 0.685 → 목록 0.834. 목록 Kendall W 0.65~0.92
 - 어울림 선택 = 더 자연스러운 쪽 78~81%. 원본 승률 59~68% (F01은 원본 꼴찌, F11·M13은 1위)
 - 얼굴당 12후보 순위 비용(USD): 절대 0.036/0.075, 양방향 쌍 0.640/1.378, 목록 1회 0.023/0.048
+
+## 04-4 결과 (2026-12-03, `04_4_prompt_knowledge.py`, gpt-6.1-terra·gpt-6.1-sol, abs_v1+04_4·pair_v2)
+
+변형 5종(base, rubric, knowledge, crop, all) × 48장 × 3회 × 모델 2 = 1,440회 + pair_v2 528회 × 모델 2 = 2,496회 (실패 0, 재시도 성공 3).
+호출 순서는 무작위(seed 0). 확대 이미지는 얼굴마다 12조건을 감싸는 상자 하나로 잘라 1152×768.
+
+- base 재측정 vs 04-2: 이미지별 어울림 ICC terra 0.850, sol 0.918
+- 루브릭: 어울림 디자인 몫 terra 6.9→12.1%, sol 7.6→17.0% (디자인 분산 약 2배). 반복 ICC는 0.11~0.21 하락
+- 형태 방향(16쌍) base/rubric/knowledge/crop/all: sol 9/12/12/8/12, terra 9/10/13/13/12 (04-3 쌍 비교 15/10)
+  - 꼬리 방향 "2" 고정(127·135/144)이 루브릭 비교 기준으로 풀림 (sol). crop은 terra에만 효과, terra 렌더 자연스러움 2.80→1.95
+- 두 모델 얼굴 안 일치도: base 0.514, knowledge +0.048 [−0.229, 0.345] → 변화 없음. 3선 기준 근거 언급 ≤4.2%
+- pair_v2(순서 무관 지시): 첫째 선택 sol 0.428, terra 0.551. 순서 일관성 변화 +1.9%p / −4.2%p (CI 0 포함). 확신 1만 증가
+- 1,000건 비용(USD) terra 3.01(base)~5.44(all), sol 6.22~11.69. 가설 H4-1 지지, H4-2~H4-5 기각
 
 ## 실험 계획
 
