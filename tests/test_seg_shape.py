@@ -27,6 +27,8 @@ def test_profile_shape_arch_and_angle():
     assert arched["peak_pos"] == pytest.approx(0.5, abs=0.06)
     assert arched["curvature"] > flat["curvature"]
     assert arched["taper"] < 1  # 꼬리가 더 가늘다
+    assert arched["center_arch"] > flat["center_arch"]
+    assert arched["center_curvature"] > flat["center_curvature"]
 
     rising = profile_shape(*_arched_profile(arch=0.0, tilt=0.1))
     assert rising["angle"] > 0  # 꼬리가 올라가면 양수

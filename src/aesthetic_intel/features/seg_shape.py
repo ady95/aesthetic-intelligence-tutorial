@@ -30,6 +30,7 @@ ALA = {"R": 129, "L": 358}  # 코 날개 바깥점 (얼굴 좌표 평균으로 �
 MIN_HAIR_AREA_IOD2 = 0.05
 
 SHAPE_KEYS = ["angle", "arch_height", "peak_pos", "curvature", "height", "taper",
+              "center_arch", "center_curvature",
               "head_rule", "tail_rule", "peak_rel", "length_eye_ratio"]
 COLOR_KEYS = ["chroma", "hue", "fill"]
 ASYM_KEYS = ["angle", "arch_height", "peak_pos", "curvature", "height", "taper"]
@@ -69,7 +70,16 @@ def profile_shape(xc: np.ndarray, top: np.ndarray, bottom: np.ndarray) -> dict:
     dist = rel @ normal
     along = rel @ chord / chord_len
     k = int(np.argmax(dist))
+
+    # 중심선 기준 아치·곡률: 위 윤곽 기준 값이 두께와 섞이는 문제(03-2)를 줄이기 위한 대안
+    c_chord = np.array([xc[-1] - xc[0], center[-1] - center[0]])
+    c_len = float(np.linalg.norm(c_chord))
+    c_rel = np.column_stack([xc - xc[0], center - center[0]])
+    c_dist = c_rel @ (np.array([-c_chord[1], c_chord[0]]) / c_len)
+    c_along = c_rel @ c_chord / c_len
     return {
+        "center_arch": float(c_dist.max()),
+        "center_curvature": float(-2 * np.polyfit(c_along, c_dist, 2)[0]),
         "angle": float(np.degrees(np.arctan2(center[-1] - center[0], xc[-1] - xc[0]))),
         "arch_height": float(dist[k]),
         "peak_pos": float(along[k] / chord_len),

@@ -74,6 +74,8 @@ FEATURES: dict[str, Feature] = {
     "seg_curvature": Feature("brow_seg_shape", "1/IOD", "위 윤곽 2차 근사 곡률", "부드럽다"),
     "seg_height": Feature("brow_seg_shape", IOD, "중심선 평균 높이 (홍채선 기준)"),
     "seg_taper": Feature("brow_seg_shape", "비율", "바깥 20% 두께 / 안쪽 20% 두께", "세련되다"),
+    "seg_center_arch": Feature("brow_seg_shape", IOD, "중심선이 머리-꼬리 현에서 위로 가장 멀리 떨어진 거리 (두께 영향 감소)", "부드럽다, 우아하다"),
+    "seg_center_curvature": Feature("brow_seg_shape", "1/IOD", "중심선 2차 근사 곡률", "부드럽다"),
     "seg_head_rule": Feature("brow_rule", IOD, "눈썹 머리 - 코 날개 수직선. +면 머리가 기준선보다 바깥"),
     "seg_tail_rule": Feature("brow_rule", IOD, "눈썹 꼬리 - (코 날개→눈 바깥 끝) 연장선. +면 꼬리가 기준선보다 길다"),
     "seg_peak_rel": Feature("brow_rule", "비율", "눈썹산 가로 위치. 0 홍채 중심, 1 눈 바깥 끝"),

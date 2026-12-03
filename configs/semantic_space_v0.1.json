@@ -1,0 +1,100 @@
+{
+  "name": "Aesthetic Semantic Space — eyebrow",
+  "version": "0.1",
+  "status": "hypothesis",
+  "note": "개념층의 매핑은 검증 전 가설이다. 03-5(인간 평가 대조)와 05장 데이터로 검증한 뒤 v0.2에서 갱신한다.",
+  "basis": {
+    "chapter": "03-3",
+    "source": "03_3_semantic_space.py, 합성 인물 25명(자연 눈썹)",
+    "caveat": "자연 눈썹으로 만든 구조층은 성별·나이와 섞여 있다. 스타일 축은 03-4 렌더 이미지로 다시 추정한다."
+  },
+  "layers": {
+    "measurement": {
+      "selection_rule": "좌우 반전·50% 축소 ICC(A,1) 95% CI 하한 ≥ 0.75, |Spearman ρ| ≥ 0.85 쌍은 하나만",
+      "features": [
+        "seg_area", "seg_length", "seg_angle", "seg_arch_height", "seg_curvature",
+        "seg_height", "seg_taper", "seg_head_rule",
+        "seg_lightness", "seg_skin_contrast", "seg_chroma", "seg_hue", "seg_fill", "brow_hair_de"
+      ],
+      "excluded_unreliable": ["seg_center_arch", "seg_tail_rule", "seg_peak_pos", "seg_peak_rel", "seg_contour_asym"],
+      "excluded_redundant": {
+        "seg_thickness": "seg_area",
+        "seg_length_eye_ratio": "seg_length",
+        "seg_center_curvature": "seg_curvature",
+        "seg_skin_de": "seg_lightness"
+      }
+    },
+    "structure": {
+      "method": "표준화 → PCA, 병렬 분석(95 백분위) → varimax, 점수 = zΛ(ΛᵀΛ)⁻¹",
+      "components": [
+        {
+          "id": "C1",
+          "working_label": "진하기·크기",
+          "high": ["seg_skin_contrast", "seg_length", "seg_area"],
+          "low": ["seg_lightness", "seg_head_rule", "brow_hair_de", "seg_chroma"]
+        },
+        {
+          "id": "C2",
+          "working_label": "아치·꼬리 형태",
+          "high": ["seg_arch_height", "seg_taper", "seg_curvature", "seg_hue"],
+          "low": ["seg_angle", "seg_fill"],
+          "confound": "성별과 강하게 관련 (자연 눈썹 표본)"
+        }
+      ],
+      "derived": {
+        "typicality_distance": "회전 성분 점수를 표준화한 공간에서 표본 중심까지의 거리 (표본 의존)"
+      }
+    },
+    "concept": [
+      {
+        "id": "soft", "ko": "부드럽다", "pole_negative": "날카롭다",
+        "hypothesis": [{"measure": "seg_curvature", "sign": "+"}, {"measure": "seg_angle", "sign": "-"}, {"measure": "C2", "sign": "+"}],
+        "measurable": true
+      },
+      {
+        "id": "intense", "ko": "강렬하다", "pole_negative": "은은하다",
+        "hypothesis": [{"measure": "C1", "sign": "+"}, {"measure": "seg_skin_contrast", "sign": "+"}, {"measure": "seg_angle", "sign": "+"}],
+        "measurable": true
+      },
+      {
+        "id": "natural", "ko": "자연스럽다", "pole_negative": "인위적이다",
+        "hypothesis": [{"measure": "시술 전후 형태 변화량", "sign": "-"}, {"measure": "brow_hair_de", "sign": "-"}, {"measure": "seg_fill", "sign": "?"}],
+        "measurable": false,
+        "requires": "같은 얼굴의 시술 전후 쌍 (05-2 렌더)"
+      },
+      {
+        "id": "balanced", "ko": "균형 잡혀 있다", "pole_negative": "어긋나 있다",
+        "hypothesis": [{"measure": "좌우 비대칭", "sign": "-"}, {"measure": "seg_head_rule·seg_tail_rule 기준선 편차", "sign": "-"}],
+        "measurable": false,
+        "requires": "비대칭 측정 신뢰도 확보 (03-1, 03-2에서 실패)"
+      },
+      {
+        "id": "refined", "ko": "세련되다", "pole_negative": "투박하다",
+        "hypothesis": [{"measure": "seg_taper", "sign": "-"}, {"measure": "윤곽 정돈도(미정의)", "sign": "+"}],
+        "measurable": false,
+        "requires": "윤곽 정돈도 특성 정의"
+      },
+      {
+        "id": "elegant", "ko": "우아하다", "pole_negative": "평범하다",
+        "hypothesis": [{"measure": "seg_arch_height", "sign": "+"}, {"measure": "seg_length", "sign": "+"}],
+        "measurable": true
+      },
+      {
+        "id": "distinctive", "ko": "개성 있다", "pole_negative": "무난하다",
+        "hypothesis": [{"measure": "typicality_distance", "sign": "+"}],
+        "measurable": true,
+        "caveat": "비교 표본에 따라 값이 바뀐다"
+      }
+    ],
+    "person_context": {
+      "note": "스타일 공간과 분리해 Beauty Fit 계산의 조건 변수로 쓴다",
+      "features": ["face_aspect", "jaw_cheek_ratio", "skin_lightness", "hair_lightness"]
+    }
+  },
+  "rating_scale": {
+    "type": "의미 변별 척도 (semantic differential)",
+    "points": 7,
+    "anchors": "왼쪽 = pole_negative, 오른쪽 = ko",
+    "used_in": ["03-5", "05-3", "05-4"]
+  }
+}
