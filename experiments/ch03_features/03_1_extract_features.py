@@ -34,6 +34,7 @@ from aesthetic_intel.features.dictionary import describe
 from aesthetic_intel.features.geometry import BROW, EYE, IRIS, SIDE_KEYS, face_frame
 from aesthetic_intel.features.landmarks import MODEL_PATH, model_sha256
 from aesthetic_intel.records import finish_run, start_run
+from aesthetic_intel.reliability import N_BOOT, SEED, agreement, bootstrap_ci
 from aesthetic_intel.synthetic import load_faces
 
 NON_FEATURE = {"face_id", "detected", "qc_side_ok", "variant", "seg_visible_sides",
@@ -52,55 +53,6 @@ def is_feature(col: str) -> bool:
 
 
 # ---------------------------------------------------------------- 신뢰도 지표
-def icc_a1(x: np.ndarray, y: np.ndarray) -> float:
-    """ICC(A,1): 2-way, 절대 일치, 단일 측정 (McGraw & Wong, 1996)."""
-    data = np.column_stack([x, y])
-    n, k = data.shape
-    grand = data.mean()
-    ss_rows = k * ((data.mean(axis=1) - grand) ** 2).sum()
-    ss_cols = n * ((data.mean(axis=0) - grand) ** 2).sum()
-    ss_err = ((data - grand) ** 2).sum() - ss_rows - ss_cols
-    msr, msc = ss_rows / (n - 1), ss_cols / (k - 1)
-    mse = ss_err / ((n - 1) * (k - 1))
-    return float((msr - mse) / (msr + (k - 1) * mse + k * (msc - mse) / n))
-
-
-N_BOOT = 2000
-SEED = 0
-
-
-def bootstrap_ci(stat, *samples, paired: bool = True) -> tuple[float, float]:
-    """백분위 부트스트랩 95% 신뢰구간. paired=True면 같은 인덱스를 함께 재표집한다."""
-    rng = np.random.default_rng(SEED)
-    vals = []
-    for _ in range(N_BOOT):
-        if paired:
-            idx = rng.integers(0, len(samples[0]), len(samples[0]))
-            vals.append(stat(*(s[idx] for s in samples)))
-        else:
-            vals.append(stat(*(s[rng.integers(0, len(s), len(s))] for s in samples)))
-    lo, hi = np.nanpercentile(vals, [2.5, 97.5])
-    return float(lo), float(hi)
-
-
-def agreement(name: str, test: str, x, y) -> dict:
-    x, y = np.asarray(x, float), np.asarray(y, float)
-    ok = np.isfinite(x) & np.isfinite(y)
-    x, y = x[ok], y[ok]
-    sd = float(np.std(x, ddof=1))
-    mad = float(np.mean(np.abs(x - y)))
-    lo, hi = bootstrap_ci(icc_a1, x, y)
-    return {
-        "feature": name, "test": test, "n": len(x),
-        "icc_a1": icc_a1(x, y),
-        "icc_ci_low": lo,
-        "icc_ci_high": hi,
-        "mean_abs_diff": mad,
-        "between_face_sd": sd,
-        "noise_ratio": mad / sd if sd > 0 else float("nan"),
-    }
-
-
 def reliability(orig: pd.DataFrame, flip: pd.DataFrame, half: pd.DataFrame) -> pd.DataFrame:
     rows = []
     side_keys = [f"brow_{k}" for k in SIDE_KEYS] + SEG_SIDE_KEYS
