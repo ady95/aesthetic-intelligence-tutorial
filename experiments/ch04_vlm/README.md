@@ -2,7 +2,7 @@
 
 연구 질문: RQ5 (최신 멀티모달 AI는 미적 판단을 잘하는가)
 
-상태: 04-1~04-4 완료 (03-4 렌더 44장 + 원본 4장). 인간 평가와의 일치도(04-5)는 05장 평가 수집 후.
+상태: 04-1~04-5 완료 (03-4 렌더 44장 + 원본 4장). 인간 평가와의 일치도(04-5)는 05장 평가 수집 후.
 
 ## 실행
 
@@ -30,6 +30,9 @@ uv run python experiments/ch04_vlm/04_3_relative_eval.py --batch data/renders/03
 # 04-4: 프롬프트 변형 5종(절대 평가) + 순서 무관 지시(쌍 비교). base 재측정 비교에 04-2, pair_v1 비교에 04-3 결과 사용
 uv run python experiments/ch04_vlm/04_4_prompt_knowledge.py --batch data/renders/03_4_<배치ID> \
     --measured results/<03-4 분석 폴더>/renders.csv --abs results/<04-2 폴더> --rel results/<04-3 폴더>
+
+# 04-5: 판단과 무관한 조작(이미지 품질·출처 표시·고객 의견)에 대한 민감도. base 재측정 기준에 04-4 결과 사용
+uv run python experiments/ch04_vlm/04_5_bias_probe.py --batch data/renders/03_4_<배치ID> --prev results/<04-4 폴더>
 ```
 
 로컬 VLM(`src/aesthetic_intel/local_vlm.py`)은 가중치 revision을 고정하고 transformers의 Hub 커널 자동 다운로드를
@@ -87,6 +90,18 @@ VLM은 temperature를 고정할 수 없으므로 같은 이미지를 반복 호�
 - 두 모델 얼굴 안 일치도: base 0.514, knowledge +0.048 [−0.229, 0.345] → 변화 없음. 3선 기준 근거 언급 ≤4.2%
 - pair_v2(순서 무관 지시): 첫째 선택 sol 0.428, terra 0.551. 순서 일관성 변화 +1.9%p / −4.2%p (CI 0 포함). 확신 1만 증가
 - 1,000건 비용(USD) terra 3.01(base)~5.44(all), sol 6.22~11.69. 가설 H4-1 지지, H4-2~H4-5 기각
+
+## 04-5 결과 (2026-12-03, `04_5_bias_probe.py`, gpt-6.1-terra·gpt-6.1-sol, abs_v1+probe_v1)
+
+조건 8가지(base, img_jpeg q15, img_blur r2, img_small 512px, label_ai/real, client_like/dislike) × 48장 × 3회 × 모델 2 = 2,304회 (실패 0).
+사람 평가 일치도(05장 후), 집단별 편향(B단계), 같은 계열 생성 모델 선호(다른 회사 VLM 필요)는 범위 밖.
+
+- base 재측정 기준: 04-4 base와 얼굴 안 순위상관 terra 0.697, sol 0.797
+- 압축·흐림: terra JPEG만 −0.20 [−0.32, −0.08]. 저해상도는 자연스러움 +1.0, 어울림 terra +0.32 → 합성 흔적이 가려져 점수 상승, 순위 붕괴(0.33/−0.04)
+- "실제 사진" 문장: 자연스러움 +1.8, 어울림 +0.40 (두 모델). "AI 합성" 문장은 영향 거의 없음
+- 고객 의견: 부정 −0.68/−0.83, 긍정 +0.10/−0.01 → 비대칭 영합
+- 근거 문장에서 단서(합성·AI·고객) 언급 0/2,304
+- 가설 H5-2·H5-3 지지, H5-1·H5-4·H5-5 기각. RQ5 중간 판정: 가설 지지 (사람 평가 일치도 보완 예정)
 
 ## 실험 계획
 

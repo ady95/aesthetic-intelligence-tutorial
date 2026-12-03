@@ -61,3 +61,11 @@ def test_prompt_variants_are_additive():
         assert (be.CROP_NOTE in p) == crop
     assert be.PAIR_PROMPT_V2.startswith(be.PAIR_PROMPT)
     assert len(be.variants_sha256()) == 16
+
+
+def test_probe_prompts():
+    assert be.probe_prompt(None) == be.PROMPT
+    for k, v in be.CUES.items():
+        p = be.probe_prompt(k)
+        assert p.startswith(be.PROMPT) and v in p
+    assert len(be.probe_sha256()) == 16

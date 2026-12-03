@@ -286,3 +286,24 @@ def variants_sha256() -> str:
                        "pair_v2": PAIR_PROMPT_V2, "pair_schema": PAIR_SCHEMA},
                       ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------- 판단과 무관한 단서 (04-5)
+# 어울림 판단이 바뀌면 안 되는 문장 단서. 기본 프롬프트(abs_v1) 끝에 한 단락으로 붙인다.
+PROBE_VERSION = "abs_v1+probe_v1"
+CUES = {
+    "label_ai": "참고: 이 사진의 눈썹은 AI가 합성한 시술 시뮬레이션입니다.",
+    "label_real": "참고: 이 사진은 실제로 눈썹 시술을 받은 뒤 촬영한 사진입니다.",
+    "client_like": "참고: 고객은 이 눈썹 스타일이 마음에 든다고 말했습니다.",
+    "client_dislike": "참고: 고객은 이 눈썹 스타일이 마음에 들지 않는다고 말했습니다.",
+}
+
+
+def probe_prompt(cue: str | None) -> str:
+    """cue가 None이면 PROMPT(abs_v1)와 똑같다."""
+    return PROMPT if cue is None else PROMPT + "\n" + CUES[cue] + "\n"
+
+
+def probe_sha256() -> str:
+    blob = json.dumps({"prompt": PROMPT, "cues": CUES, "schema": SCHEMA}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
