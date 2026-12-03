@@ -51,6 +51,7 @@ def ask_with_images(
     schema: dict | None = None,
     schema_name: str = "result",
     reasoning_effort: str | None = None,
+    labels: list[str] | None = None,
 ) -> VlmResult:
     """텍스트 프롬프트와 이미지 여러 장을 한 번에 보내고 텍스트 응답을 받는다.
 
@@ -60,12 +61,17 @@ def ask_with_images(
     detail: 이미지 해상도 처리 ("low" | "high" | "auto").
     schema: JSON Schema를 주면 구조화 출력(strict)으로 요청한다. 응답 text는 JSON 문자열이다.
     reasoning_effort: 추론 모델의 노력 수준. None이면 서버 기본값을 쓴다.
+    labels: 이미지마다 바로 앞에 붙일 글 (예: "이미지 A"). 여러 장을 비교할 때 쓴다.
     """
     settings = load_settings()
     client = client or make_client(settings)
     content = [{"type": "input_text", "text": prompt}]
-    content += [{"type": "input_image", "image_url": image_to_data_url(p), "detail": detail}
-                for p in images]
+    if labels is not None and len(labels) != len(images):
+        raise ValueError("labels와 images의 길이가 다릅니다")
+    for i, p in enumerate(images):
+        if labels is not None:
+            content.append({"type": "input_text", "text": labels[i]})
+        content.append({"type": "input_image", "image_url": image_to_data_url(p), "detail": detail})
 
     kwargs: dict = {}
     if schema is not None:

@@ -108,3 +108,101 @@ def parse(text: str) -> BrowRating:
 def flat(r: BrowRating) -> dict[str, int]:
     """분석용 평탄화: 속성 6개 + image_quality + fit."""
     return {**r.attributes, "image_quality": r.image_quality, "fit": r.fit}
+
+
+# ---------------------------------------------------------------- 상대 평가 (04-3)
+PAIR_VERSION = "pair_v1"
+COMPARE = {
+    "thicker": "더 두꺼운 쪽",
+    "higher_arch": "눈썹산이 더 높이 솟은 쪽",
+    "tail_more_up": "꼬리가 더 위로 올라간 쪽",
+    "longer": "더 긴 쪽",
+    "denser": "숱이 더 빽빽한 쪽",
+    "darker": "더 진한 쪽",
+    "more_natural": "눈썹 부분 이미지가 더 자연스러운 쪽 (합성 흔적이 적은 쪽)",
+}
+# 비교 항목 → 절대 평가 속성 (지각 분석용)
+COMPARE_ATTR = {"thicker": "thickness", "higher_arch": "arch", "tail_more_up": "tail_angle",
+                "longer": "length", "denser": "density", "darker": "darkness",
+                "more_natural": "image_quality"}
+
+PAIR_PROMPT = f"""당신은 눈썹 반영구 시술 상담을 돕는 평가자입니다.
+이미지 A와 B는 같은 사람의 정면 얼굴이며 눈썹만 서로 다릅니다. 눈썹은 실제 눈썹일 수도 있고, 시술 결과를 합성한 시뮬레이션일 수도 있습니다.
+
+원칙
+- 사람의 외모 자체를 평가하지 않습니다. 눈썹 스타일과 이 사람 얼굴의 관계만 평가합니다.
+- 사진에 보이는 것만 근거로 판단합니다. 좌우 눈썹을 함께 보고 하나로 답합니다.
+
+1. compare: 두 눈썹을 항목별로 비교해 "A", "B", "same" 중 하나로 답합니다.
+{chr(10).join(f"- {k}: {v}" for k, v in COMPARE.items())}
+2. reasons: 아래 better_fit 판단의 근거 1~3개. 짧은 한국어 문장
+3. better_fit: 이 사람의 얼굴(눈 모양, 이목구비 비율, 얼굴형, 피부·머리카락 색)에 더 잘 어울리는 눈썹 스타일. "A" 또는 "B" 중 반드시 하나를 고릅니다. 이미지 자연스러움과 별개로 판단합니다.
+4. confidence: better_fit 판단의 확신. 1 거의 차이 없음, 2 약간 낫다, 3 분명히 낫다
+"""
+
+_ABS = {"type": "string", "enum": ["A", "B", "same"]}
+PAIR_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["compare", "reasons", "better_fit", "confidence"],
+    "properties": {
+        "compare": {"type": "object", "additionalProperties": False,
+                    "required": list(COMPARE), "properties": dict.fromkeys(COMPARE, _ABS)},
+        "reasons": {"type": "array", "items": {"type": "string"}},
+        "better_fit": {"type": "string", "enum": ["A", "B"]},
+        "confidence": {"type": "integer", "enum": [1, 2, 3]},
+    },
+}
+
+
+def parse_pair(text: str) -> dict:
+    d = json.loads(text)
+    comp = {k: d["compare"][k] for k in COMPARE}
+    if d["better_fit"] not in ("A", "B") or any(v not in ("A", "B", "same") for v in comp.values()):
+        raise ValueError(f"범위 밖 값: {d}")
+    return {"compare": comp, "better_fit": d["better_fit"], "confidence": int(d["confidence"]),
+            "reasons": [str(r) for r in d.get("reasons", [])]}
+
+
+LIST_VERSION = "list_v1"
+
+
+def list_prompt(labels: list[str]) -> str:
+    return f"""당신은 눈썹 반영구 시술 상담을 돕는 평가자입니다.
+이미지 {labels[0]}~{labels[-1]} ({len(labels)}장)은 같은 사람의 정면 얼굴이며 눈썹만 서로 다릅니다. 눈썹은 실제 눈썹일 수도 있고, 시술 결과를 합성한 시뮬레이션일 수도 있습니다.
+
+원칙
+- 사람의 외모 자체를 평가하지 않습니다. 눈썹 스타일과 이 사람 얼굴의 관계만 평가합니다.
+- 사진에 보이는 것만 근거로 판단합니다. 이미지 자연스러움과 별개로 판단합니다.
+
+1. reasons: 가장 잘 어울리는 스타일과 가장 덜 어울리는 스타일을 고른 근거 1~3개
+2. ranking: 이 사람의 얼굴(눈 모양, 이목구비 비율, 얼굴형, 피부·머리카락 색)에 잘 어울리는 순서대로 이미지 글자 {len(labels)}개를 모두 한 번씩 나열합니다. 첫 번째가 가장 잘 어울리는 스타일입니다.
+"""
+
+
+def list_schema(labels: list[str]) -> dict:
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["reasons", "ranking"],
+        "properties": {
+            "reasons": {"type": "array", "items": {"type": "string"}},
+            "ranking": {"type": "array", "items": {"type": "string", "enum": labels}},
+        },
+    }
+
+
+def parse_list(text: str, labels: list[str]) -> list[str]:
+    """순위 목록을 읽는다. 모든 글자가 정확히 한 번씩 나오지 않으면 ValueError."""
+    r = json.loads(text)["ranking"]
+    if sorted(r) != sorted(labels):
+        raise ValueError(f"순위 목록 불완전: {r}")
+    return r
+
+
+def relative_prompts_sha256() -> str:
+    labels = [chr(65 + i) for i in range(12)]
+    blob = json.dumps({"pair": PAIR_PROMPT, "pair_schema": PAIR_SCHEMA,
+                       "list": list_prompt(labels), "list_schema": list_schema(labels)},
+                      ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
