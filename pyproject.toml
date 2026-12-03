@@ -16,7 +16,6 @@ dependencies = [
 # 03장: 얼굴 랜드마크·기하 특성
 features = [
     "mediapipe>=0.10.14",
-    "opencv-python>=4.10",
     "scikit-image>=0.24",
     "scipy>=1.13",
 ]
@@ -27,9 +26,10 @@ stats = [
     "pingouin>=0.5",
 ]
 bayes = ["pymc>=5.16"]
-# 06·08장: 임베딩, Learning-to-Rank (torch는 CUDA 빌드를 따로 설치)
+# 03장 눈썹 분할, 06·08장 임베딩·Learning-to-Rank (torch는 아래 CUDA 인덱스에서 설치)
 ml = [
     "torch>=2.4",
+    "transformers>=4.45",
     "open-clip-torch>=2.26",
     "lightgbm>=4.5",
     "xgboost>=2.1",
@@ -55,3 +55,11 @@ target-version = "py311"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu128", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

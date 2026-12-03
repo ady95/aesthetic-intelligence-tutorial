@@ -15,6 +15,7 @@ __pycache__/
 data/*
 !data/README.md
 results/
+models/
 mlruns/
 mlartifacts/
 *.ckpt
