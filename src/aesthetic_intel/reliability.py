@@ -10,7 +10,12 @@ SEED = 0
 
 def icc_a1(x: np.ndarray, y: np.ndarray) -> float:
     """ICC(A,1): 2-way, 절대 일치, 단일 측정 (McGraw & Wong, 1996)."""
-    data = np.column_stack([x, y])
+    return icc_a1_matrix(np.column_stack([x, y]))
+
+
+def icc_a1_matrix(data: np.ndarray) -> float:
+    """ICC(A,1)의 k회 측정 일반형. data는 (대상 n × 측정 k) 행렬."""
+    data = np.asarray(data, dtype=float)
     n, k = data.shape
     grand = data.mean()
     ss_rows = k * ((data.mean(axis=1) - grand) ** 2).sum()

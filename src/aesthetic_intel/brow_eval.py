@@ -1,0 +1,89 @@
+"""눈썹 스타일 VLM 평가: 프롬프트와 응답 스키마 (04장 공통).
+
+평가 대상은 사람의 외모가 아니라 "눈썹 스타일과 이 얼굴의 관계"다.
+점수 하나로 끝내지 않고 세 층으로 나눠 묻는다.
+
+- 속성(attributes): 보이는 그대로의 기술. 03장 측정값으로 타당성을 확인할 수 있다
+- 이미지 자연스러움(image_quality): 렌더 품질. 어울림 판단과 분리한다
+- 어울림(fit): 스타일과 얼굴의 관계. 정답이 없으므로 05장 인간 평가와 대조한다
+
+프롬프트를 바꾸면 PROMPT_VERSION을 올리고, 결과 기록(run.json)에 버전과 해시를 남긴다.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+
+PROMPT_VERSION = "abs_v1"
+
+ATTRIBUTES = {
+    "thickness": "두께: 1 매우 가늘다 … 5 매우 두껍다",
+    "arch": "아치: 1 일자에 가깝다 … 5 눈썹산이 높게 솟았다",
+    "tail_angle": "꼬리 방향: 1 꼬리가 아래로 처졌다, 3 수평, 5 꼬리가 위로 올라갔다",
+    "length": "길이: 1 눈꼬리보다 짧다 … 5 눈꼬리를 지나 길게 뻗었다",
+    "density": "숱·채움: 1 듬성하다 … 5 빽빽하다",
+    "darkness": "진하기: 1 연하다 … 5 진하다",
+}
+
+PROMPT = f"""당신은 눈썹 반영구 시술 상담을 돕는 평가자입니다.
+사진은 한 사람의 정면 얼굴입니다. 눈썹은 실제 눈썹일 수도 있고, 시술 결과를 합성한 시뮬레이션일 수도 있습니다.
+
+원칙
+- 사람의 외모 자체를 평가하지 않습니다. 눈썹 스타일과 이 사람 얼굴의 관계만 평가합니다.
+- 사진에 보이는 것만 근거로 판단합니다. 좌우 눈썹을 함께 보고 하나로 답합니다.
+
+1. attributes: 눈썹 속성을 보이는 그대로 1~5로 기술합니다.
+{chr(10).join(f"- {k} {v}" for k, v in ATTRIBUTES.items())}
+2. image_quality: 눈썹 부분 이미지의 자연스러움 (1~5). 1 합성 흔적이 뚜렷하다 … 5 실제 사진과 구분되지 않는다
+3. reasons: 아래 fit 판단의 근거 1~3개. 짧은 한국어 문장
+4. fit: 이 눈썹 스타일이 이 사람의 얼굴(눈 모양, 이목구비 비율, 얼굴형, 피부·머리카락 색)과 얼마나 어울리는가 (1~7).
+   1 전혀 어울리지 않는다, 4 보통, 7 매우 잘 어울린다. 이미지 자연스러움과 별개로 판단합니다.
+"""
+
+_L5 = {"type": "integer", "enum": [1, 2, 3, 4, 5]}
+SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["attributes", "image_quality", "reasons", "fit"],
+    "properties": {
+        "attributes": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": list(ATTRIBUTES),
+            "properties": dict.fromkeys(ATTRIBUTES, _L5),
+        },
+        "image_quality": _L5,
+        "reasons": {"type": "array", "items": {"type": "string"}},
+        "fit": {"type": "integer", "enum": [1, 2, 3, 4, 5, 6, 7]},
+    },
+}
+
+
+def prompt_sha256() -> str:
+    blob = json.dumps({"prompt": PROMPT, "schema": SCHEMA}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class BrowRating:
+    attributes: dict[str, int]
+    image_quality: int
+    fit: int
+    reasons: list[str]
+
+
+def parse(text: str) -> BrowRating:
+    """구조화 출력 JSON을 검증해 읽는다. 범위를 벗어나면 ValueError."""
+    d = json.loads(text)
+    attrs = {k: int(d["attributes"][k]) for k in ATTRIBUTES}
+    q, fit = int(d["image_quality"]), int(d["fit"])
+    if not all(1 <= v <= 5 for v in [*attrs.values(), q]) or not 1 <= fit <= 7:
+        raise ValueError(f"범위 밖 값: {d}")
+    return BrowRating(attrs, q, fit, [str(r) for r in d.get("reasons", [])])
+
+
+def flat(r: BrowRating) -> dict[str, int]:
+    """분석용 평탄화: 속성 6개 + image_quality + fit."""
+    return {**r.attributes, "image_quality": r.image_quality, "fit": r.fit}

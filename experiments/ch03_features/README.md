@@ -60,7 +60,7 @@ uv run python experiments/ch03_features/03_1_extract_features.py
 - 축이 사람 속성과 섞임: C2-성별 p=0.001, C1-나이 ρ −0.50, C2-피부 명도 ρ −0.55 → 스타일 축은 03-4 렌더로 재추정
 - 성분 점수를 회귀식(R⁻¹)으로 구하면 전형성 거리 ICC 0.48 → PCA 투영식으로 0.947
 
-## 03-4 결과 (2026-12-03, `03_4_render_batch.py` → `03_4_param_recovery.py`)
+## 03-4 결과 (2026-12-03, 커밋 cb6e56d, `03_4_render_batch.py` → `03_4_param_recovery.py`)
 
 시뮬레이션 플랫폼 개발 서버 + Playwright(Python, 설치된 Chrome)로 렌더. F01·F11·M04·M13 × (기준 + 5개 파라미터 × 낮음/높음) = 44장, 전부 성공, 품질 경고 1건.
 

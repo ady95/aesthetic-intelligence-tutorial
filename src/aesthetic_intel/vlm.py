@@ -26,6 +26,7 @@ class VlmResult:
     input_tokens: int
     output_tokens: int
     latency_ms: int
+    reasoning_tokens: int = 0  # output_tokens에 포함된 추론 토큰
 
 
 def image_to_data_url(path: str | Path) -> str:
@@ -46,21 +47,38 @@ def ask_with_images(
     *,
     model: str | None = None,
     client: OpenAI | None = None,
+    detail: str = "auto",
+    schema: dict | None = None,
+    schema_name: str = "result",
+    reasoning_effort: str | None = None,
 ) -> VlmResult:
     """텍스트 프롬프트와 이미지 여러 장을 한 번에 보내고 텍스트 응답을 받는다.
 
     temperature를 지원하지 않는 모델이 있으므로 샘플링 옵션은 넘기지 않는다.
     응답 일관성은 같은 입력을 반복 호출해 측정한다.
+
+    detail: 이미지 해상도 처리 ("low" | "high" | "auto").
+    schema: JSON Schema를 주면 구조화 출력(strict)으로 요청한다. 응답 text는 JSON 문자열이다.
+    reasoning_effort: 추론 모델의 노력 수준. None이면 서버 기본값을 쓴다.
     """
     settings = load_settings()
     client = client or make_client(settings)
     content = [{"type": "input_text", "text": prompt}]
-    content += [{"type": "input_image", "image_url": image_to_data_url(p)} for p in images]
+    content += [{"type": "input_image", "image_url": image_to_data_url(p), "detail": detail}
+                for p in images]
+
+    kwargs: dict = {}
+    if schema is not None:
+        kwargs["text"] = {"format": {"type": "json_schema", "name": schema_name,
+                                     "schema": schema, "strict": True}}
+    if reasoning_effort is not None:
+        kwargs["reasoning"] = {"effort": reasoning_effort}
 
     started = time.perf_counter()
     response = client.responses.create(
         model=model or settings.vlm_model,
         input=[{"role": "user", "content": content}],
+        **kwargs,
     )
     latency_ms = int((time.perf_counter() - started) * 1000)
 
@@ -71,4 +89,6 @@ def ask_with_images(
         input_tokens=usage.input_tokens if usage else 0,
         output_tokens=usage.output_tokens if usage else 0,
         latency_ms=latency_ms,
+        reasoning_tokens=getattr(getattr(usage, "output_tokens_details", None),
+                                 "reasoning_tokens", 0) or 0,
     )
