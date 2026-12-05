@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>눈썹 스타일 평가</title>
+<style>
+  body { font-family: system-ui, "Malgun Gothic", sans-serif; margin: 0; background: #f6f6f4; color: #222; }
+  header { padding: 10px 20px; background: #fff; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; }
+  main { display: flex; gap: 24px; padding: 16px 20px; align-items: flex-start; }
+  #view img.main { height: calc(100vh - 110px); max-width: 55vw; object-fit: contain; background: #ddd; }
+  .panel { flex: 1; max-width: 560px; background: #fff; padding: 16px 20px; border-radius: 8px; }
+  .q { margin: 0 0 18px; }
+  .q .label { font-weight: 600; margin-bottom: 6px; }
+  .scale { display: flex; gap: 6px; align-items: center; }
+  .scale button { width: 40px; height: 36px; border: 1px solid #999; background: #fff; border-radius: 6px; cursor: pointer; }
+  .scale button.on { background: #333; color: #fff; }
+  .anchors { display: flex; justify-content: space-between; font-size: 12px; color: #666; margin-top: 3px; }
+  .sd { display: grid; grid-template-columns: 90px auto 90px; gap: 4px 8px; align-items: center; font-size: 14px; }
+  .sd .l { text-align: right; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 1200px; }
+  .grid div { position: relative; border: 3px solid transparent; border-radius: 6px; cursor: pointer; }
+  .grid div.best { border-color: #2a7; } .grid div.worst { border-color: #c44; }
+  /* 선택 화면: 12장을 한눈에 비교하도록 눈썹이 있는 얼굴 윗부분만 보여 준다 (모든 이미지에 같은 자르기) */
+  .grid img { width: 100%; aspect-ratio: 2 / 1; object-fit: cover; object-position: 50% 33%; display: block; border-radius: 3px; }
+  .grid span { position: absolute; top: 4px; left: 6px; background: #fff; padding: 0 5px; border-radius: 3px; font-size: 12px; }
+  button.primary { padding: 10px 22px; font-size: 16px; border: 0; background: #333; color: #fff; border-radius: 6px; cursor: pointer; }
+  button.primary:disabled { background: #bbb; cursor: default; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header><div>눈썹 스타일 평가</div><div id="progress" data-testid="progress"></div></header>
+<main id="root"></main>
+<script>
+const key = new URLSearchParams(location.search).get("k");
+const root = document.getElementById("root");
+let rubric = null;
+
+async function api(path, body) {
+  const r = body
+    ? await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"},
+                         body: JSON.stringify({k: key, ...body})})
+    : await fetch(`${path}?k=${encodeURIComponent(key)}`);
+  if (!r.ok) throw new Error((await r.json()).detail || r.status);
+  return r.json();
+}
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "on") for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn);
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids) e.append(k);
+  return e;
+}
+
+function intro() {
+  root.innerHTML = "";
+  const p = el("div", {class: "panel"});
+  rubric.intro.forEach((t) => p.append(el("p", {}, t)));
+  p.append(el("button", {class: "primary", "data-testid": "start", on: {click: load}}, "시작하기"));
+  root.append(p);
+}
+
+function scale(name, spec, answers, done) {
+  const box = el("div", {class: "scale"});
+  for (let v = spec.min; v <= spec.max; v++) {
+    const b = el("button", {"data-testid": `opt-${name}-${v}`, on: {click: () => {
+      answers[name] = v;
+      box.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+      done();
+    }}}, String(v));
+    box.append(b);
+  }
+  return box;
+}
+
+function rate(t) {
+  root.innerHTML = "";
+  const answers = {};
+  let shownAt = null;
+  const img = el("img", {class: "main", "data-testid": "image", alt: "평가 이미지", src: `/img/${t.token}`});
+  img.addEventListener("load", () => { shownAt = performance.now(); });
+  const submit = el("button", {class: "primary", "data-testid": "submit", disabled: ""}, "다음");
+  const need = [...t.items, ...t.sd];
+  const check = () => { submit.disabled = !need.every((k) => k in answers); };
+  const panel = el("div", {class: "panel"});
+  for (const name of t.items) {
+    const spec = rubric.items[name];
+    const anchors = el("div", {class: "anchors"});
+    Object.values(spec.anchors).forEach((a) => anchors.append(el("span", {}, a)));
+    panel.append(el("div", {class: "q"}, el("div", {class: "label"}, spec.label),
+                    scale(name, spec, answers, check), anchors));
+  }
+  if (t.sd.length) {
+    const sd = el("div", {class: "sd"});
+    for (const name of t.sd) {
+      const s = rubric.sd[name];
+      sd.append(el("div", {class: "l"}, s.left), scale(name, {min: 1, max: 7}, answers, check), el("div", {}, s.right));
+    }
+    panel.append(el("div", {class: "q"}, el("div", {class: "label"}, "이 눈썹 스타일의 인상은?"), sd));
+  }
+  submit.addEventListener("click", async () => {
+    submit.disabled = true;
+    const rt = shownAt === null ? null : Math.round(performance.now() - shownAt);
+    show(await api("/api/rate", {token: t.token, answers, rt_ms: rt}));
+  });
+  panel.append(submit);
+  root.append(el("div", {id: "view"}, img), panel);
+}
+
+function choose(t) {
+  root.innerHTML = "";
+  const started = performance.now();
+  const mark = {};  // token -> best | worst
+  const panel = el("div", {class: "panel", style: "max-width:none"});
+  const msg = el("p", {"data-testid": "choose-msg"});
+  const submit = el("button", {class: "primary", "data-testid": "choose-submit", disabled: ""}, "다음 얼굴로");
+  const count = (m) => Object.values(mark).filter((x) => x === m).length;
+  const refresh = () => {
+    const phase = count("best") < t.k ? "best" : "worst";
+    msg.textContent = phase === "best"
+      ? `가장 어울리는 이미지 ${t.k}장을 고르세요 (${count("best")}/${t.k})`
+      : `가장 덜 어울리는 이미지 ${t.k}장을 고르세요 (${count("worst")}/${t.k})`;
+    submit.disabled = !(count("best") === t.k && count("worst") === t.k);
+    grid.querySelectorAll("div").forEach((d) => {
+      d.className = mark[d.dataset.token] || "";
+      d.querySelector("span").textContent = mark[d.dataset.token] === "best" ? "어울림" :
+        mark[d.dataset.token] === "worst" ? "덜 어울림" : "";
+    });
+  };
+  const grid = el("div", {class: "grid"});
+  t.tokens.forEach((tok, i) => {
+    const d = el("div", {"data-testid": `thumb-${i + 1}`, on: {click: () => {
+      if (mark[tok]) delete mark[tok];
+      else if (count("best") < t.k) mark[tok] = "best";
+      else if (count("worst") < t.k) mark[tok] = "worst";
+      refresh();
+    }}}, el("img", {src: `/img/${tok}`, alt: `이미지 ${i + 1}`}), el("span"));
+    d.dataset.token = tok;
+    grid.append(d);
+  });
+  submit.addEventListener("click", async () => {
+    submit.disabled = true;
+    const pick = (m) => Object.keys(mark).filter((k) => mark[k] === m);
+    show(await api("/api/choose", {block_token: t.block_token, best: pick("best"), worst: pick("worst"),
+                                   rt_ms: Math.round(performance.now() - started)}));
+  });
+  panel.append(el("p", {}, rubric.choose), msg, grid, el("p"), submit);
+  root.append(panel);
+  refresh();
+}
+
+function show(t) {
+  const prog = document.getElementById("progress");
+  prog.textContent = t.block ? `얼굴 ${t.block} / ${t.blocks}` + (t.pos ? ` · 이미지 ${t.pos} / ${t.n}` : "") : "";
+  prog.dataset.type = t.type;
+  if (t.type === "rate") rate(t);
+  else if (t.type === "choose") choose(t);
+  else if (t.type === "wait") root.innerHTML = `<div class="panel" data-testid="wait">본 평가를 마쳤습니다. ${t.days}일 뒤 같은 주소로 다시 들어와 주세요.</div>`;
+  else root.innerHTML = `<div class="panel" data-testid="done">모든 평가를 마쳤습니다. 감사합니다.</div>`;
+}
+
+async function load() { show(await api("/api/next")); }
+
+(async () => {
+  if (!key) { root.innerHTML = '<div class="panel">접속 주소가 올바르지 않습니다.</div>'; return; }
+  rubric = await api("/api/rubric");
+  intro();
+})();
+</script>
+</body>
+</html>

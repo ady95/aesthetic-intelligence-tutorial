@@ -2,7 +2,7 @@
 
 연구 질문: RQ2~RQ4
 
-상태: 05-1 설계, 05-2 후보 렌더 완료 (A단계 평가 이미지 360장). 사람 평가는 수집 전.
+상태: 05-1 설계, 05-2 후보 렌더, 05-3 평가 시스템 완료 (봇 검증). 사람 평가는 수집 전.
 
 ## 실행
 
@@ -17,7 +17,15 @@ uv run python experiments/ch05_dataset/05_2_render_batch.py --base http://localh
     --platform-dir <플랫폼 저장소 경로>
 # 05-2: 수율·원본 보존·품질 ⟂ 디자인·디자인 충실도·렌더 잡음 검사 (+ 책 그림)
 uv run python experiments/ch05_dataset/05_2_render_check.py --figure-face F01 --font <글꼴 경로>
+
+# 05-3: 블라인드 평가 시스템 봇 검증 (전문가 5명 × 33블록, 헤드리스 Chrome)
+uv sync --extra app --extra render --extra features
+uv run python experiments/ch05_dataset/05_3_rating_system.py
+# 실제 평가 서버 (기본 127.0.0.1)
+uv run python -m aesthetic_intel.rating.app --db data/rating/<연구>/study.sqlite --port 8765
 ```
+
+평가 시스템은 `src/aesthetic_intel/rating/` (05-4에서도 사용). 평가 DB와 재인코딩 이미지는 `data/rating/` (git 미추적).
 
 스키마·후보 설계·배정·분할 함수는 `src/aesthetic_intel/pafd.py` (06장에서도 사용). 계획은 `results/<05-1 폴더>/pafd_plan/`에
 표 6개(faces, candidates, raters, assignments + 수집 후 ratings, choices)의 CSV와 schema.json으로 저장된다.
@@ -42,10 +50,22 @@ uv run python experiments/ch05_dataset/05_2_render_check.py --figure-face F01 --
 - 렌더 잡음/디자인 SD: 두께 0.674, 길이 0.571, 산 높이 0.373, 각도 0.365
 - 판정: H2-1·H2-2·H2-3 지지, H2-4·H2-5 기각 → 06장 설명 변수는 렌더 측정값, 재평가는 같은 파일, 화질은 사람 문항으로
 
+## 05-3 결과 (2026-12-06, `05_3_rating_system.py`, rubric_v1)
+
+- 봇 5명 동시 실행 5.6분: 평가 1,980건, 최선·최악 선택 165건
+- 첫 실행에서 동시 접속 버그 발견 (SQLite 연결을 잠금 없이 공유) → RLock으로 수정, 동시 요청 테스트 추가 (잠금 없으면 400건 중 75건 실패)
+- H3-1 무결성: 불일치·누락·중복 0 (E02 중단·재개 포함), PAFD 검사 통과
+- H3-2 블라인드: 응답 2,163건 노출 0, 이미지 360장 768×1152 · 양자화 표 1종 · 메타데이터 없음
+- H3-3 순서: 위치 불일치 0, 슬롯×위치 χ² p = 0.636, 재평가 15블록 모두 다른 순서·같은 이미지
+- H3-4 위치 편향: 심은 E03만 +0.711 [0.492, 0.940], 나머지 4명은 0 포함
+- H3-5 응답 시간 기각: 초과분 중앙값 730ms = 78ms + 클릭당 68ms (봇 클릭 시간, 클릭 수 안 IQR 6~9ms)
+- 전문가 1명 분량: 평가 396건, 입력 3,432번
+- 05-2 렌더 실패 발견: F03·M02는 눈썹이 머리카락 위에 그려졌는데 Gate 통과 → 사후 제외 없이 표시, 05-4에서 확인
+
 ## 실험 계획
 
 - 05-1 PAFD 스키마 (완료)
 - 05-2 얼굴 × 후보 12종 평가 이미지 생성 (완료)
-- 05-3 전문가 평가 수집 UI
+- 05-3 전문가 평가 시스템 (완료, 봇 검증)
 - 05-4 일반인·고객 선호 수집
 - 05-5 평가자 간 신뢰도(ICC, Krippendorff's alpha)
