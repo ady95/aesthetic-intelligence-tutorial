@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
-from aesthetic_intel.rating.store import RUBRIC, Rejected, Store
+from aesthetic_intel.rating.store import Rejected, Store, rubric_for
 
 STATIC = Path(__file__).parent / "static"
 NO_STORE = {"Cache-Control": "no-store"}
@@ -26,6 +26,13 @@ class RateIn(BaseModel):
     k: str
     token: str
     answers: dict[str, int]
+    rt_ms: int | None = None
+
+
+class PairIn(BaseModel):
+    k: str
+    pair_token: str
+    choice: str
     rt_ms: int | None = None
 
 
@@ -53,8 +60,7 @@ def create_app(store: Store) -> FastAPI:
     @app.get("/api/rubric")
     def rubric(k: str) -> JSONResponse:
         r = guard(lambda: store.rater(k))
-        items = {n: v for n, v in RUBRIC["items"].items() if r["role"] in v.get("roles", [r["role"]])}
-        return JSONResponse({**RUBRIC, "items": items}, headers=NO_STORE)
+        return JSONResponse(rubric_for(r["role"]), headers=NO_STORE)
 
     @app.get("/api/next")
     def next_task(k: str) -> JSONResponse:
@@ -74,6 +80,11 @@ def create_app(store: Store) -> FastAPI:
     @app.post("/api/choose")
     def choose(body: ChooseIn) -> JSONResponse:
         guard(lambda: store.choose(body.k, body.block_token, body.best, body.worst, body.rt_ms))
+        return next_task(body.k)
+
+    @app.post("/api/pair")
+    def pair(body: PairIn) -> JSONResponse:
+        guard(lambda: store.pair(body.k, body.pair_token, body.choice, body.rt_ms))
         return next_task(body.k)
 
     @app.middleware("http")

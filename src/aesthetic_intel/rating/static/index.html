@@ -28,6 +28,12 @@
   button.primary { padding: 10px 22px; font-size: 16px; border: 0; background: #333; color: #fff; border-radius: 6px; cursor: pointer; }
   button.primary:disabled { background: #bbb; cursor: default; }
   .hidden { display: none; }
+  /* 쌍 비교: 두 이미지를 같은 크기로 나란히. 이미지를 누르면 바로 다음 쌍으로 */
+  .pair { display: flex; gap: 16px; justify-content: center; }
+  .pair figure { margin: 0; cursor: pointer; border: 3px solid transparent; border-radius: 6px; }
+  .pair figure:hover { border-color: #999; }
+  .pair img { height: calc(100vh - 190px); max-width: 44vw; object-fit: contain; display: block; background: #ddd; }
+  .pair figcaption { text-align: center; padding: 6px; font-size: 15px; }
 </style>
 </head>
 <body>
@@ -154,12 +160,35 @@ function choose(t) {
   refresh();
 }
 
+function pair(t) {
+  root.innerHTML = "";
+  let loaded = 0, shownAt = null, sent = false;
+  const box = el("div", {class: "pair"});
+  for (const side of ["left", "right"]) {
+    const img = el("img", {"data-testid": `pair-img-${side}`, alt: side === "left" ? "왼쪽 이미지" : "오른쪽 이미지",
+                           src: `/img/${t[side]}`});
+    img.addEventListener("load", () => { if (++loaded === 2) shownAt = performance.now(); });
+    box.append(el("figure", {"data-testid": `pick-${side}`, on: {click: async () => {
+      if (sent || loaded < 2) return;  // 두 이미지가 다 보이기 전에는 받지 않는다
+      sent = true;
+      show(await api("/api/pair", {pair_token: t.pair_token, choice: side,
+                                   rt_ms: Math.round(performance.now() - shownAt)}));
+    }}}, img, el("figcaption", {}, side === "left" ? "왼쪽" : "오른쪽")));
+  }
+  const panel = el("div", {class: "panel", style: "max-width:none"});
+  panel.append(el("p", {class: "label"}, rubric.pair), box);
+  root.append(panel);
+}
+
 function show(t) {
   const prog = document.getElementById("progress");
-  prog.textContent = t.block ? `얼굴 ${t.block} / ${t.blocks}` + (t.pos ? ` · 이미지 ${t.pos} / ${t.n}` : "") : "";
+  const unit = t.type === "pair" ? "비교" : "이미지";
+  prog.textContent = t.block ? `얼굴 ${t.block} / ${t.blocks}` + (t.pos ? ` · ${unit} ${t.pos} / ${t.n}` : "") : "";
   prog.dataset.type = t.type;
+  prog.dataset.pos = t.pos || "";
   if (t.type === "rate") rate(t);
   else if (t.type === "choose") choose(t);
+  else if (t.type === "pair") pair(t);
   else if (t.type === "wait") root.innerHTML = `<div class="panel" data-testid="wait">본 평가를 마쳤습니다. ${t.days}일 뒤 같은 주소로 다시 들어와 주세요.</div>`;
   else root.innerHTML = `<div class="panel" data-testid="done">모든 평가를 마쳤습니다. 감사합니다.</div>`;
 }

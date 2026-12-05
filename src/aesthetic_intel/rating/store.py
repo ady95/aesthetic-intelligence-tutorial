@@ -1,5 +1,8 @@
 """블라인드 평가 연구의 저장 계층 (SQLite). 05-3 전문가 평가, 05-4 일반인·고객 평가에서 같이 쓴다.
 
+고객(client)은 자기 얼굴 블록 하나를 평가하고, 최선·최악 선택 뒤에 쌍 비교를 한다 (05-4).
+쌍 일정(pafd.pair_schedule)은 연구를 만들 때 DB에 고정한다.
+
 원칙
 - 화면과 API는 후보 ID·슬롯·파일명·디자인 정보를 내보내지 않는다. 이미지는 배정마다 새로 만든
   무작위 토큰으로만 요청한다. 토큰 → 후보 대응은 이 DB 안에만 있다.
@@ -28,7 +31,7 @@ from PIL import Image
 
 from aesthetic_intel import pafd
 
-STORE_VERSION = "rating_v1"
+STORE_VERSION = "rating_v2"  # v2: 고객 쌍 비교 (pair_plan 표, choices.seq)
 JPEG_QUALITY = 92
 IMAGE_SIZE = (768, 1152)  # 05-2 렌더(1024×1536)와 같은 2:3 비율
 SD_SLOTS = ("before", "A1", "A2", "A3", "A4", "A5", "A6")  # 05-1: 의미 변별 척도는 원본과 공통 디자인만
@@ -59,8 +62,38 @@ RUBRIC = {
 }
 
 
+# 고객 본인용 기준표 (05-4). 전문가·일반인 기준표(RUBRIC)는 바꾸지 않고 따로 둔다.
+CLIENT_RUBRIC_VERSION = "client_rubric_v1"
+CLIENT_RUBRIC = {
+    "intro": [
+        "본인 얼굴에 여러 눈썹 스타일을 적용한 이미지를 한 장씩 보여 드립니다.",
+        "판단하는 것은 '이 눈썹 스타일이 나에게 어울리는가, 내가 하고 싶은가'입니다.",
+        "이미지가 시뮬레이션인지 원본인지는 알려 드리지 않습니다. 보이는 그대로 판단해 주세요.",
+        "이미지가 부자연스러워도 어울림은 스타일만 보고 답해 주세요. 부자연스러움은 따로 묻습니다.",
+        "마지막에 두 이미지를 나란히 보여 드립니다. 비슷해 보여도 한쪽을 골라 주세요.",
+    ],
+    "items": {
+        "fit": {**RUBRIC["items"]["fit"], "label": "이 눈썹 스타일이 나에게 얼마나 어울립니까?"},
+        "image_quality": RUBRIC["items"]["image_quality"],
+    },
+    "sd": RUBRIC["sd"],
+    "choose": f"나에게 가장 어울리는 이미지 {N_BEST_WORST}장과 가장 덜 어울리는 이미지 {N_BEST_WORST}장을 골라 주세요.",
+    "pair": "두 이미지 중 실제로 시술받고 싶은 눈썹은 어느 쪽입니까?",
+}
+
+
+def _sha(obj: dict) -> str:
+    return hashlib.sha256(json.dumps(obj, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+
+
 def rubric_sha256() -> str:
-    return hashlib.sha256(json.dumps(RUBRIC, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+    return _sha(RUBRIC)
+
+
+def rubric_for(role: str) -> dict:
+    """역할별 기준표 (그 역할에 해당하는 문항만)."""
+    base = CLIENT_RUBRIC if role == "client" else RUBRIC
+    return {**base, "items": {n: v for n, v in base["items"].items() if role in v.get("roles", [role])}}
 
 
 def now() -> str:
@@ -97,7 +130,11 @@ CREATE TABLE IF NOT EXISTS ratings (
 CREATE TABLE IF NOT EXISTS choices (
   assignment_id INTEGER, rater_id TEXT, face_id TEXT, session INTEGER, kind TEXT,
   best TEXT, worst TEXT, left TEXT, right TEXT, choice TEXT, rt_ms INTEGER, created_at TEXT,
-  UNIQUE (assignment_id, kind));
+  seq INTEGER DEFAULT 0, repeat_of INTEGER,
+  UNIQUE (assignment_id, kind, seq));
+CREATE TABLE IF NOT EXISTS pair_plan (
+  assignment_id INTEGER, seq INTEGER, left TEXT, right TEXT, repeat_of INTEGER, token TEXT UNIQUE,
+  PRIMARY KEY (assignment_id, seq));
 CREATE TABLE IF NOT EXISTS events (ts TEXT, rater_id TEXT, kind TEXT, detail TEXT);
 """
 
@@ -127,9 +164,11 @@ class Store:
     @classmethod
     def create(cls, db: Path, candidates: pd.DataFrame, images: dict[str, Path], raters: pd.DataFrame,
                assignments: pd.DataFrame, seed: int = 0, retest_gap_days: float = 7.0,
-               study: str = "") -> Store:
+               study: str = "", pairs: dict[str, pd.DataFrame] | None = None) -> Store:
         """candidates: candidate_id, face_id, slot, kind / images: candidate_id → 원본 파일
-        raters: rater_id, role (+ experience_band, consent_version) / assignments: rater_id, face_id, session"""
+        raters: rater_id, role (+ experience_band, consent_version) / assignments: rater_id, face_id, session
+        pairs: 고객 rater_id → pafd.pair_schedule() 결과 (seq, left, right, repeat_of). 본 평가 블록에 붙인다"""
+        pairs = pairs or {}
         db = Path(db)
         if db.exists():
             raise FileExistsError(db)
@@ -140,7 +179,9 @@ class Store:
         with s.lock:
             s.con.execute("BEGIN")
             meta = {"store_version": STORE_VERSION, "schema_version": pafd.SCHEMA_VERSION, "study": study,
-                    "rubric_version": RUBRIC_VERSION, "rubric_sha256": rubric_sha256(), "seed": str(seed),
+                    "rubric_version": RUBRIC_VERSION, "rubric_sha256": rubric_sha256(),
+                    "client_rubric_version": CLIENT_RUBRIC_VERSION, "client_rubric_sha256": _sha(CLIENT_RUBRIC),
+                    "seed": str(seed),
                     "retest_gap_days": str(retest_gap_days), "jpeg_quality": str(JPEG_QUALITY),
                     "image_size": json.dumps(IMAGE_SIZE), "created_at": now()}
             s.con.executemany("INSERT INTO meta VALUES (?, ?)", meta.items())
@@ -174,6 +215,15 @@ class Store:
                             "INSERT INTO items (assignment_id, pos, candidate_id, token) VALUES (?, ?, ?, ?)",
                             [(cur.lastrowid, p + 1, cids[j], secrets.token_urlsafe(12))
                              for p, j in enumerate(order)])
+                        if rid in pairs and int(sess) == 1:
+                            sched = pairs[rid]
+                            if not set(sched.left) | set(sched.right) <= set(cids):
+                                raise ValueError(f"{rid}: 쌍 일정에 다른 얼굴의 후보가 있음")
+                            s.con.executemany(
+                                "INSERT INTO pair_plan VALUES (?, ?, ?, ?, ?, ?)",
+                                [(cur.lastrowid, int(q.seq), q.left, q.right,
+                                  None if pd.isna(q.repeat_of) else int(q.repeat_of), secrets.token_urlsafe(12))
+                                 for q in sched.itertuples()])
             s.con.execute("COMMIT")
         return s
 
@@ -189,14 +239,20 @@ class Store:
             raise Rejected("unknown key")
         return r
 
-    def _current_block(self, rid: str) -> sqlite3.Row | None:
-        """아직 끝나지 않은 첫 블록 (본 평가를 모두 마친 뒤에 재평가)."""
-        return self.con.execute(
-            """SELECT a.* FROM assignments a WHERE a.rater_id = ? AND (
+    # 끝나지 않은 블록: 평가가 남았거나, 최선·최악 선택이 없거나, 쌍 비교가 남았다
+    _OPEN = """(
                  (SELECT COUNT(*) FROM ratings r WHERE r.assignment_id = a.assignment_id)
                    < (SELECT COUNT(*) FROM items i WHERE i.assignment_id = a.assignment_id)
-                 OR NOT EXISTS (SELECT 1 FROM choices c WHERE c.assignment_id = a.assignment_id))
-               ORDER BY a.session, a.block_no LIMIT 1""", (rid,)).fetchone()
+                 OR NOT EXISTS (SELECT 1 FROM choices c WHERE c.assignment_id = a.assignment_id
+                                AND c.kind = 'best_worst')
+                 OR (SELECT COUNT(*) FROM choices c WHERE c.assignment_id = a.assignment_id AND c.kind = 'pair')
+                   < (SELECT COUNT(*) FROM pair_plan p WHERE p.assignment_id = a.assignment_id))"""
+
+    def _current_block(self, rid: str) -> sqlite3.Row | None:
+        """아직 끝나지 않은 첫 블록 (본 평가를 모두 마친 뒤에 재평가). 블록 안은 평가 → 최선·최악 → 쌍 비교."""
+        return self.con.execute(
+            f"SELECT a.* FROM assignments a WHERE a.rater_id = ? AND {self._OPEN} "
+            "ORDER BY a.session, a.block_no LIMIT 1", (rid,)).fetchone()
 
     def _session_done_at(self, rid: str, session: int) -> str | None:
         r = self.con.execute("SELECT MAX(created_at) m FROM choices WHERE rater_id = ? AND session = ?",
@@ -216,8 +272,9 @@ class Store:
                     return Task("wait", {"days": gap})
             n_blocks = self.con.execute("SELECT COUNT(*) FROM assignments WHERE rater_id = ?",
                                         (r["rater_id"],)).fetchone()[0]
-            n_done = self.con.execute("SELECT COUNT(DISTINCT assignment_id) FROM choices WHERE rater_id = ?",
+            n_open = self.con.execute(f"SELECT COUNT(*) FROM assignments a WHERE a.rater_id = ? AND {self._OPEN}",
                                       (r["rater_id"],)).fetchone()[0]
+            n_done = n_blocks - n_open
             progress = {"block": n_done + 1, "blocks": n_blocks}
             it = self.con.execute(
                 """SELECT i.*, c.slot FROM items i JOIN candidates c USING (candidate_id)
@@ -229,18 +286,32 @@ class Store:
                                      (a["assignment_id"],)).fetchone()[0]
                 if it["served_at"] is None:
                     self.con.execute("UPDATE items SET served_at = ? WHERE token = ?", (now(), it["token"]))
-                items = [k for k, v in RUBRIC["items"].items() if r["role"] in v.get("roles", [r["role"]])]
+                items = list(rubric_for(r["role"])["items"])
                 return Task("rate", {"token": it["token"], "pos": it["pos"], "n": n, "items": items,
                                      "sd": list(pafd.SD_SCALES) if it["slot"] in SD_SLOTS else [],
                                      **progress})
-            toks = [x["token"] for x in self.con.execute(
-                "SELECT token FROM items WHERE assignment_id = ? ORDER BY pos", (a["assignment_id"],))]
-            return Task("choose", {"block_token": toks[0], "tokens": toks, "k": N_BEST_WORST, **progress})
+            aid = a["assignment_id"]
+            if not self.con.execute("SELECT 1 FROM choices WHERE assignment_id = ? AND kind = 'best_worst'",
+                                    (aid,)).fetchone():
+                toks = [x["token"] for x in self.con.execute(
+                    "SELECT token FROM items WHERE assignment_id = ? ORDER BY pos", (aid,))]
+                return Task("choose", {"block_token": toks[0], "tokens": toks, "k": N_BEST_WORST, **progress})
+            p = self.con.execute(
+                """SELECT p.seq, p.token, il.token lt, ir.token rt FROM pair_plan p
+                   JOIN items il ON il.assignment_id = p.assignment_id AND il.candidate_id = p.left
+                   JOIN items ir ON ir.assignment_id = p.assignment_id AND ir.candidate_id = p.right
+                   WHERE p.assignment_id = ? AND NOT EXISTS (SELECT 1 FROM choices c
+                     WHERE c.assignment_id = p.assignment_id AND c.kind = 'pair' AND c.seq = p.seq)
+                   ORDER BY p.seq LIMIT 1""", (aid,)).fetchone()
+            n = self.con.execute("SELECT COUNT(*) FROM pair_plan WHERE assignment_id = ?", (aid,)).fetchone()[0]
+            # 이미지는 평가 단계와 같은 토큰(같은 이미지 바이트). 제출은 쌍마다 따로 만든 토큰으로 받는다
+            return Task("pair", {"pair_token": p["token"], "left": p["lt"], "right": p["rt"], "pos": p["seq"],
+                                 "n": n, **progress})
 
     def image(self, token: str) -> bytes:
         with self.lock:
             r = self.con.execute("SELECT c.image_file FROM items i JOIN candidates c USING (candidate_id) "
-                             "WHERE i.token = ?", (token,)).fetchone()
+                                 "WHERE i.token = ?", (token,)).fetchone()
         if r is None:
             raise Rejected("unknown image")
         return (self.img_dir / r["image_file"]).read_bytes()
@@ -306,6 +377,26 @@ class Store:
             except sqlite3.IntegrityError as e:
                 raise Rejected("duplicate") from e
 
+    def pair(self, key: str, pair_token: str, choice: str, rt_ms: int | None) -> None:
+        """쌍 비교 한 건. 일정 순서대로만 받는다 (건너뛰거나 같은 쌍을 다시 낼 수 없다)."""
+        if choice not in ("left", "right"):
+            raise Rejected("choice")
+        with self.lock:
+            r = self.rater(key)
+            p = self.con.execute("SELECT p.*, a.rater_id, a.face_id, a.session FROM pair_plan p "
+                                 "JOIN assignments a USING (assignment_id) WHERE p.token = ?",
+                                 (pair_token,)).fetchone()
+            if p is None or p["rater_id"] != r["rater_id"]:
+                raise Rejected("token")
+            t = self.next_task(key)
+            if t.kind != "pair" or t.payload["pair_token"] != pair_token:
+                raise Rejected("not current pair")
+            self.con.execute(
+                "INSERT INTO choices (assignment_id, rater_id, face_id, session, kind, left, right, choice, "
+                "rt_ms, created_at, seq, repeat_of) VALUES (?, ?, ?, ?, 'pair', ?, ?, ?, ?, ?, ?, ?)",
+                (p["assignment_id"], r["rater_id"], p["face_id"], p["session"], p["left"], p["right"], choice,
+                 rt_ms, now(), p["seq"], p["repeat_of"]))
+
     def log(self, rid: str | None, kind: str, detail: str = "") -> None:
         with self.lock:
             self.con.execute("INSERT INTO events VALUES (?, ?, ?, ?)", (now(), rid, kind, detail))
@@ -321,7 +412,7 @@ class Store:
             "raters": q("SELECT rater_id, role, experience_band, consent_version FROM raters"),
             "assignments": q("SELECT rater_id, face_id, session, order_seed, block_no FROM assignments"),
             "ratings": q("SELECT * FROM ratings ORDER BY rater_id, session, created_at"),
-            "choices": q("SELECT * FROM choices ORDER BY rater_id, session, created_at"),
+            "choices": q("SELECT * FROM choices ORDER BY rater_id, session, kind, seq, created_at"),
         }
         for t in ("raters", "assignments", "ratings", "choices"):
             errs = pafd.validate(t, out[t])

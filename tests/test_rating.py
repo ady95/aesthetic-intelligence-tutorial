@@ -8,6 +8,8 @@ import pytest
 from PIL import Image
 
 pytest.importorskip("fastapi")
+import itertools
+
 from fastapi.testclient import TestClient
 
 from aesthetic_intel import pafd
@@ -135,3 +137,76 @@ def test_concurrent_requests(study):
     with ThreadPoolExecutor(8) as ex:
         res = list(ex.map(hit, range(400)))
     assert all(x == (200, 200, True) for x in res)
+
+
+@pytest.fixture
+def client_study(tmp_path):
+    """고객 C01(얼굴 F01)이 평가 → 최선·최악 → 쌍 비교를 한다 (05-4)."""
+    plan = pafd.candidate_plan(FACES)
+    images = {}
+    for i, cid in enumerate(plan.candidate_id):
+        p = tmp_path / "src" / f"{cid}.png"
+        p.parent.mkdir(exist_ok=True)
+        Image.fromarray(np.full((30, 20, 3), i * 9 % 255, np.uint8)).save(p)
+        images[cid] = p
+    raters = pd.DataFrame({"rater_id": ["C01", "G01"], "role": ["client", "general"]})
+    assign = pd.DataFrame([("C01", "F01", 1), ("G01", "F01", 1)], columns=["rater_id", "face_id", "session"])
+    cids = plan[plan.face_id == "F01"].candidate_id.tolist()
+    sched = pafd.pair_schedule(cids, k=4, n_repeat=3, seed=0)
+    s = Store.create(tmp_path / "study" / "s.sqlite", plan[["candidate_id", "face_id", "slot", "kind"]], images,
+                     raters, assign, retest_gap_days=0, pairs={"C01": sched})
+    return s, TestClient(create_app(s)), plan, sched
+
+
+def test_client_pairs_in_order_and_blind(client_study):
+    s, c, plan, sched = client_study
+    keys = s.access_keys()
+    rub = c.get("/api/rubric", params={"k": keys["C01"]}).json()
+    assert "pair" in rub and "feasibility" not in rub["items"] and "나에게" in rub["items"]["fit"]["label"]
+    t = c.get("/api/next", params={"k": keys["C01"]}).json()
+    t = run_block(c, keys["C01"], t)
+    seen = []
+    while t["type"] == "pair":
+        seen.append(json.dumps(t))
+        assert c.get(f"/img/{t['left']}").status_code == 200
+        bad = c.post("/api/pair", json={"k": keys["C01"], "pair_token": t["pair_token"], "choice": "both"})
+        assert bad.status_code == 400
+        other = c.post("/api/pair", json={"k": keys["G01"], "pair_token": t["pair_token"], "choice": "left"})
+        assert other.status_code == 400
+        prev = t["pair_token"]
+        t = c.post("/api/pair", json={"k": keys["C01"], "pair_token": prev, "choice": "left", "rt_ms": 3}).json()
+        again = c.post("/api/pair", json={"k": keys["C01"], "pair_token": prev, "choice": "right"})
+        assert again.status_code == 400  # 지난 쌍을 다시 낼 수 없다
+    assert t["type"] == "done" and len(seen) == len(sched)
+    blob = " ".join(seen)
+    assert not any(cid in blob for cid in plan.candidate_id)
+    pairs = s.export()["choices"].query("kind == 'pair'").sort_values("seq")
+    assert pairs[["seq", "left", "right"]].to_numpy().tolist() == sched[["seq", "left", "right"]].to_numpy().tolist()
+    assert (pairs.choice == "left").all() and pairs.repeat_of.notna().sum() == 3
+    # 학습·검증 분할: 다시 물은 쌍은 원래 쌍과 같은 쪽에 들어간다
+    side = pafd.pair_split(pairs, val_frac=0.3, seed=0)
+    assert pafd.leakage(pairs[side == "train"], pairs[side == "val"]).pairs_in_both == 0
+
+
+def test_general_rater_has_no_pairs(client_study):
+    s, c, _, _ = client_study
+    keys = s.access_keys()
+    t = run_block(c, keys["G01"], c.get("/api/next", params={"k": keys["G01"]}).json())
+    assert t["type"] == "done"
+
+
+def test_pair_schedule_properties():
+    cids = [f"X{i:02d}" for i in range(12)]
+    for k in (3, 4, 6):
+        for seed in range(20):
+            d = pafd.pair_schedule(cids, k=k, n_repeat=6, seed=seed)
+            m = d[d.repeat_of.isna()]
+            left = m.left.value_counts().reindex(cids, fill_value=0)
+            right = m.right.value_counts().reindex(cids, fill_value=0)
+            assert ((left + right) == k).all() and (left - right).abs().max() <= 1
+            assert d.repeat_of.notna().sum() == 6
+            rows = d[["left", "right"]].to_numpy().tolist()
+            assert all(not set(a) & set(b) for a, b in itertools.pairwise(rows))
+            for r in d[d.repeat_of.notna()].itertuples():
+                o = d[d.seq == r.repeat_of].iloc[0]
+                assert (o.left, o.right) == (r.right, r.left)

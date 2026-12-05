@@ -180,6 +180,131 @@ def pair_split(pairs: pd.DataFrame, val_frac: float = 0.2, seed: int = 0) -> pd.
     return key.map(lambda k: "val" if k in val else "train")
 
 
+# ---------------------------------------------------------------- 고객 쌍 비교 일정 (05-4)
+def regular_pairs(n: int, k: int, rng: np.random.Generator, swaps: int = 200) -> list[tuple[int, int]]:
+    """후보 n개가 각각 정확히 k번 나오는 연결된 쌍 집합 (k-정규 그래프, n·k/2쌍).
+
+    원순열 그래프(이웃 1~k//2칸, k가 홀수면 맞은편 하나 더)에서 시작해 차수를 지키는 간선 교환으로 섞고,
+    마지막에 후보 번호를 무작위로 바꾼다. 연결이 끊기는 교환은 버린다.
+    """
+    if not 1 <= k < n or (n * k) % 2:
+        raise ValueError(f"n={n}, k={k}")
+    edges = {tuple(sorted((i, (i + d) % n))) for i in range(n) for d in range(1, k // 2 + 1)}
+    if k % 2:
+        edges |= {(i, i + n // 2) for i in range(n // 2)}
+    edges = sorted(edges)
+    for _ in range(swaps):
+        (a, b), (c, d) = (edges[i] for i in rng.choice(len(edges), 2, replace=False))
+        new = [tuple(sorted(e)) for e in ((a, c), (b, d))] if rng.random() < 0.5 else \
+              [tuple(sorted(e)) for e in ((a, d), (b, c))]
+        if len({a, b, c, d}) < 4 or any(e in edges for e in new):
+            continue
+        trial = [e for e in edges if e not in ((a, b), (c, d))] + new
+        if _connected(n, trial):
+            edges = sorted(trial)
+    perm = rng.permutation(n)
+    return sorted(tuple(sorted((int(perm[a]), int(perm[b])))) for a, b in edges)
+
+
+def _connected(n: int, edges: list[tuple[int, int]]) -> bool:
+    adj = {i: set() for i in range(n)}
+    for a, b in edges:
+        adj[a].add(b)
+        adj[b].add(a)
+    seen, stack = {0}, [0]
+    while stack:
+        for j in adj[stack.pop()] - seen:
+            seen.add(j)
+            stack.append(j)
+    return len(seen) == n
+
+
+def _balanced_sides(n: int, edges: list[tuple[int, int]], rng: np.random.Generator) -> list[tuple[int, int]]:
+    """각 후보가 왼쪽·오른쪽에 나오는 횟수 차이를 1 이하로 (오일러 회로 방향 잡기).
+    차수가 홀수인 후보는 가상의 꼭짓점에 이어 모든 차수를 짝수로 만든 뒤 회로를 따라 방향을 정한다."""
+    dummy = n
+    deg = np.bincount(np.array(edges).ravel(), minlength=n)
+    all_e = [*edges, *[(i, dummy) for i in range(n) if deg[i] % 2]]
+    adj: dict[int, list[tuple[int, int]]] = {i: [] for i in range(n + 1)}
+    for idx, (a, b) in enumerate(all_e):
+        adj[a].append((b, idx))
+        adj[b].append((a, idx))
+    for v in adj.values():
+        rng.shuffle(v)
+    used = [False] * len(all_e)
+    oriented: list[tuple[int, int]] = []
+    for start in range(n + 1):  # 성분마다 Hierholzer
+        stack = [(start, -1)]
+        while stack:
+            v, via = stack[-1]
+            while adj[v] and used[adj[v][-1][1]]:
+                adj[v].pop()
+            if adj[v]:
+                w, idx = adj[v].pop()
+                used[idx] = True
+                stack.append((w, idx))
+            else:
+                stack.pop()
+                if via >= 0 and stack:
+                    oriented.append((stack[-1][0], v))
+    return [(a, b) for a, b in oriented if dummy not in (a, b)]
+
+
+def _spread(pairs: list[tuple[int, int]], rng: np.random.Generator, tries: int = 200) -> list[tuple[int, int]]:
+    """같은 후보가 연달아 나오지 않는 순서 (무작위 탐욕, 실패하면 다시)."""
+    for _ in range(tries):
+        left = list(rng.permutation(len(pairs)))
+        out: list[tuple[int, int]] = []
+        while left:
+            ok = [i for i in left if not out or not set(pairs[i]) & set(out[-1])]
+            if not ok:
+                break
+            i = ok[int(rng.integers(len(ok)))]
+            out.append(pairs[i])
+            left.remove(i)
+        if not left:
+            return out
+    raise RuntimeError("연달아 나오지 않는 순서를 찾지 못함")
+
+
+def pair_schedule(cids: list[str], k: int, n_repeat: int, seed: int) -> pd.DataFrame:
+    """고객 한 명의 쌍 비교 일정: 후보마다 k번(균형), 좌우 횟수 차이 ≤ 1, 같은 후보 연속 없음.
+    끝에 n_repeat쌍을 좌우를 바꿔 다시 묻는다 (고객 안 일관성·위치 편향 확인용, repeat_of = 원래 순번)."""
+    rng = np.random.default_rng(seed)
+    n = len(cids)
+    edges = _balanced_sides(n, regular_pairs(n, k, rng), rng)
+    main = _spread(edges, rng)
+    # 다시 물을 쌍: 후보가 겹치지 않게 고른다 (n_repeat ≤ n/2). 무작위 탐욕을 여러 번 해서 가장 많이 고른 것
+    pick: list[int] = []
+    for _ in range(200):
+        cur, used = [], set()
+        for i in rng.permutation(len(main)):
+            if len(cur) == n_repeat:
+                break
+            if not set(main[i]) & used:
+                cur.append(int(i))
+                used |= set(main[i])
+        if len(cur) > len(pick):
+            pick = cur
+        if len(pick) == n_repeat:
+            break
+    rep = [(main[i][1], main[i][0]) for i in pick]
+    order = _spread(rep, rng) if rep else []
+    while order and set(order[0]) & set(main[-1]):  # 경계에서도 연속 금지
+        order = _spread(rep, rng)
+    rows = [{"seq": s + 1, "left": cids[a], "right": cids[b], "repeat_of": None} for s, (a, b) in enumerate(main)]
+    idx = {(cids[a], cids[b]): s + 1 for s, (a, b) in enumerate(main)}
+    rows += [{"seq": len(main) + s + 1, "left": cids[a], "right": cids[b], "repeat_of": idx[(cids[b], cids[a])]}
+             for s, (a, b) in enumerate(order)]
+    return pd.DataFrame(rows)
+
+
+def random_pairs(n: int, m: int, rng: np.random.Generator) -> list[tuple[int, int]]:
+    """비교용: 가능한 n(n-1)/2쌍에서 m쌍을 무작위로 (후보별 횟수·연결 보장 없음)."""
+    allp = [(i, j) for i in range(n) for j in range(i + 1, n)]
+    return [allp[i] for i in rng.choice(len(allp), m, replace=False)]
+
+
 @dataclass(frozen=True)
 class LeakReport:
     faces_in_both: int
