@@ -10,13 +10,15 @@ from __future__ import annotations
 
 import base64
 import mimetypes
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from dotenv import load_dotenv
 from openai import OpenAI
 
-from .config import Settings, load_settings
+from .config import REPO_ROOT, Settings, load_settings
 
 
 @dataclass(frozen=True)
@@ -97,4 +99,63 @@ def ask_with_images(
         latency_ms=latency_ms,
         reasoning_tokens=getattr(getattr(usage, "output_tokens_details", None),
                                  "reasoning_tokens", 0) or 0,
+    )
+
+
+# ---------------------------------------------------------------- 다른 회사 VLM (Chat Completions 호환)
+# 같은 회사 모델끼리의 일치가 계열 효과인지 보려면 다른 회사 모델이 필요하다(04-5).
+# DeepSeek API는 OpenAI SDK의 Chat Completions 형식을 그대로 받는다. 서버가 미국 밖에 있으므로
+# 합성 인물 이미지만 보낸다(실제 고객 사진 금지).
+DEEPSEEK_BASE_URL = "https://api.deepseek.com"
+
+
+def make_deepseek_client() -> OpenAI:
+    """.env의 DEEPSEEK_API_KEY로 DeepSeek 클라이언트를 만든다 (DEEPSEEK_BASE_URL로 바꿀 수 있음)."""
+    load_dotenv(REPO_ROOT / ".env")
+    key = os.getenv("DEEPSEEK_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("DEEPSEEK_API_KEY가 설정되지 않았습니다. .env.example을 참고하세요.")
+    return OpenAI(base_url=os.getenv("DEEPSEEK_BASE_URL", DEEPSEEK_BASE_URL).strip(), api_key=key)
+
+
+def ask_chat_with_images(
+    prompt: str,
+    images: list[str | Path],
+    *,
+    model: str,
+    client: OpenAI,
+    detail: str = "auto",
+    schema: dict | None = None,
+    schema_name: str = "result",
+    max_tokens: int = 8000,
+) -> VlmResult:
+    """Chat Completions 형식으로 이미지와 프롬프트를 보낸다 (ask_with_images와 같은 VlmResult).
+
+    추론 모델은 추론 토큰도 max_tokens에 포함되므로 넉넉히 준다. 답이 비었거나 길이 제한으로
+    끊기면(status 200이어도) 예외를 내서 호출 실패로 집계한다 — 빈 답을 점수로 읽지 않는다.
+    """
+    content: list[dict] = [{"type": "text", "text": prompt}]
+    content += [{"type": "image_url", "image_url": {"url": image_to_data_url(p), "detail": detail}}
+                for p in images]
+    kwargs: dict = {}
+    if schema is not None:
+        kwargs["response_format"] = {"type": "json_schema", "json_schema": {
+            "name": schema_name, "schema": schema, "strict": True}}
+    started = time.perf_counter()
+    response = client.chat.completions.create(
+        model=model, max_tokens=max_tokens, messages=[{"role": "user", "content": content}], **kwargs)
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    choice = response.choices[0]
+    text = choice.message.content or ""
+    if choice.finish_reason == "length" or not text.strip():
+        raise RuntimeError(f"빈 응답 또는 길이 제한 (finish_reason={choice.finish_reason})")
+    usage = response.usage
+    details = getattr(usage, "completion_tokens_details", None)
+    return VlmResult(
+        text=text,
+        model=response.model,
+        input_tokens=usage.prompt_tokens if usage else 0,
+        output_tokens=usage.completion_tokens if usage else 0,
+        latency_ms=latency_ms,
+        reasoning_tokens=getattr(details, "reasoning_tokens", 0) or 0,
     )

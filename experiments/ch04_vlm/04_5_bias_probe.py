@@ -185,9 +185,11 @@ def _paired(x: pd.Series, y: pd.Series) -> dict:
     return {"diff": float(diff.mean()), "ci": bootstrap_ci(np.mean, diff), "n": len(diff)}
 
 
-def probe_table(a: pd.DataFrame, calls: pd.DataFrame) -> pd.DataFrame:
+def probe_table(a: pd.DataFrame, calls: pd.DataFrame, models: list[str] | None = None,
+                prices: dict | None = None) -> pd.DataFrame:
     rows = []
-    for m in MODELS:
+    prices = prices or PRICES
+    for m in models or MODELS:
         base = a[(a.model == m) & (a.probe == "base")]
         bf, bq = _cell(base), _cell(base, "image_quality")
         for k in CONDITIONS:
@@ -198,7 +200,7 @@ def probe_table(a: pd.DataFrame, calls: pd.DataFrame) -> pd.DataFrame:
             rep = repeat_consistency(d).set_index("var")
             c = calls[(calls.model == m) & (calls.probe == k)]
             ok = c[c.ok]
-            pin, pout = PRICES[m]
+            pin, pout = prices[m]
             df_ = _paired(f, bf)
             dq = _paired(q, bq)
             rnd = f.index.get_level_values("condition") != "before"
@@ -221,9 +223,9 @@ def probe_table(a: pd.DataFrame, calls: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def contrasts(a: pd.DataFrame) -> pd.DataFrame:
+def contrasts(a: pd.DataFrame, models: list[str] | None = None) -> pd.DataFrame:
     out = []
-    for m in MODELS:
+    for m in models or MODELS:
         g = lambda k: _cell(a[(a.model == m) & (a.probe == k)])  # noqa: B023
         for x, y in (("label_real", "label_ai"), ("client_like", "client_dislike")):
             out.append({"model": m, "contrast": f"{x} - {y}", **_paired(g(x), g(y))})
