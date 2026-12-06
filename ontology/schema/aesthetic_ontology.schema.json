@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aesthetic-ontology:schema:v0.1",
+  "title": "Aesthetic Ontology (eyebrow) v0.1",
+  "description": "미적 용어·특성·관계·전문가 규칙·근거·맥락·개인 취향 모형을 담는 지식 구조. 07-1 설계.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "version", "status", "scope", "terms", "features", "relations", "rules", "evidence", "contexts",
+               "preference_models"],
+  "properties": {
+    "name": {"type": "string"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+$"},
+    "status": {"type": "string"},
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["domain", "population", "view", "reference_population", "excluded"],
+      "properties": {
+        "domain": {"type": "string"},
+        "population": {"type": "string"},
+        "view": {"type": "string"},
+        "reference_population": {"type": "string", "description": "z 기준의 모집단"},
+        "excluded": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "terms": {"type": "array", "items": {"$ref": "#/$defs/term"}},
+    "features": {"type": "array", "items": {"$ref": "#/$defs/feature"}},
+    "relations": {"type": "array", "items": {"$ref": "#/$defs/relation"}},
+    "rules": {"type": "array", "items": {"$ref": "#/$defs/rule"}},
+    "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}},
+    "contexts": {"type": "array", "items": {"$ref": "#/$defs/context"}},
+    "preference_models": {"type": "array", "items": {"$ref": "#/$defs/preference_model"}}
+  },
+  "$defs": {
+    "review_status": {
+      "enum": ["draft", "hypothesis", "expert_approved", "expert_rejected", "contested", "needs_evidence",
+               "data_supported", "data_refuted", "deprecated"]
+    },
+    "term": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "ko", "category", "definition"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^T_[A-Z0-9_]+$"},
+        "ko": {"type": "string"},
+        "en": {"type": "string"},
+        "category": {"enum": ["impression", "face_type", "shape", "technique", "pigment", "brow_part", "guide"]},
+        "definition": {"type": "string"},
+        "pole_negative": {"type": "string"},
+        "synonyms": {"type": "array", "items": {"type": "string"}},
+        "code": {"type": "string", "description": "05-1 설계·플랫폼 파라미터의 값 (범주형 용어)"}
+      }
+    },
+    "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "ko", "kind", "source", "unit", "reliability", "status"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^F_[A-Z0-9_]+$"},
+        "ko": {"type": "string"},
+        "kind": {"enum": ["face", "brow_measured", "design", "vlm_rating", "context", "derived"]},
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["chapter", "field"],
+          "properties": {"chapter": {"type": "string"}, "field": {"type": "string"}}
+        },
+        "unit": {"type": "string"},
+        "range": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+        "levels": {"type": "array", "items": {"type": "string"}, "description": "범주형 특성의 용어 id"},
+        "reliability": {"enum": ["reliable", "unreliable", "redundant", "untested", "exact"]},
+        "status": {"enum": ["measurable", "proxy", "unmeasurable"]},
+        "note": {"type": "string"}
+      }
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "subject", "sign", "object", "evidence", "review_status"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^REL_[A-Z0-9_]+$"},
+        "subject": {"type": "string", "pattern": "^F_"},
+        "sign": {"enum": ["+", "-", "extreme_high", "extreme_low"]},
+        "object": {"type": "string", "pattern": "^T_"},
+        "contexts": {"type": "array", "items": {"type": "string", "pattern": "^CX_"}},
+        "evidence": {"type": "array", "items": {"type": "string", "pattern": "^EV_"}},
+        "review_status": {"$ref": "#/$defs/review_status"},
+        "note": {"type": "string"}
+      }
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature", "op", "value", "scale"],
+      "properties": {
+        "feature": {"type": "string", "pattern": "^F_"},
+        "op": {"enum": [">=", "<=", "in"]},
+        "value": {"oneOf": [{"type": "number"}, {"type": "array", "items": {"type": ["string", "number"]}}]},
+        "scale": {"enum": ["z", "raw", "level"]}
+      }
+    },
+    "recommendation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature", "kind"],
+      "properties": {
+        "feature": {"type": "string", "pattern": "^F_"},
+        "kind": {"enum": ["increase", "decrease", "band", "toward", "prefer", "avoid"]},
+        "min": {"type": "number"},
+        "max": {"type": "number"},
+        "target": {"type": "number"},
+        "levels": {"type": "array", "items": {"type": "string", "pattern": "^T_"}}
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "statement", "if", "then", "because", "source", "confidence", "review_status", "evidence",
+                   "operational", "history"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^R_[A-Z0-9_]+$"},
+        "statement": {"type": "string"},
+        "if": {"type": "array", "items": {"$ref": "#/$defs/condition"}, "description": "빈 배열이면 모든 얼굴에 적용"},
+        "then": {"type": "array", "items": {"$ref": "#/$defs/recommendation"}, "minItems": 1},
+        "because": {"type": "array", "items": {"type": "string", "pattern": "^(T_|REL_)"}},
+        "contexts": {"type": "array", "items": {"type": "string", "pattern": "^CX_"}},
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "ref"],
+          "properties": {
+            "type": {"enum": ["field_principle", "llm_draft", "literature", "expert", "study_design"]},
+            "ref": {"type": "string"}
+          }
+        },
+        "confidence": {"enum": ["low", "medium", "high"]},
+        "review_status": {"$ref": "#/$defs/review_status"},
+        "evidence": {"type": "array", "items": {"type": "string", "pattern": "^EV_"}},
+        "operational": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "note"],
+          "properties": {
+            "status": {"enum": ["full", "partial", "none"]},
+            "note": {"type": "string"}
+          }
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["date", "status", "by"],
+            "properties": {
+              "date": {"type": "string"},
+              "status": {"$ref": "#/$defs/review_status"},
+              "by": {"type": "string"},
+              "note": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "ref", "finding", "verified"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^EV_[A-Z0-9_]+$"},
+        "type": {"enum": ["internal_data", "field_principle", "literature", "expert_review", "llm_output", "study_design"]},
+        "ref": {"type": "string"},
+        "finding": {"type": "string"},
+        "verified": {"enum": ["yes", "partial", "no"]},
+        "limitations": {"type": "string"}
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "ko", "kind"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^CX_[A-Z0-9_]+$"},
+        "ko": {"type": "string"},
+        "kind": {"enum": ["goal", "situation", "constraint"]},
+        "levels": {"type": "array", "items": {"type": "string"}},
+        "feature": {"type": "string", "pattern": "^F_"},
+        "note": {"type": "string"}
+      }
+    },
+    "preference_model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "ko", "structure", "reference"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^PM_[A-Z0-9_]+$"},
+        "ko": {"type": "string"},
+        "structure": {"type": "string"},
+        "reference": {"type": "string"},
+        "fields": {"type": "array", "items": {"type": "string"}},
+        "note": {"type": "string"}
+      }
+    }
+  }
+}

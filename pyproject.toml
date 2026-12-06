@@ -43,6 +43,10 @@ app = [
     "httpx>=0.27",
     "uvicorn>=0.30",
 ]
+ontology = [
+    "jsonschema>=4.23",
+    "rdflib>=7.1",
+]
 
 [dependency-groups]
 dev = [

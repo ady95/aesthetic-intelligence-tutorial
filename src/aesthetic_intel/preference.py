@@ -163,10 +163,15 @@ def _person(rng: np.random.Generator, w: World, Xf: np.ndarray, curv: np.ndarray
     return np.sqrt(1 - share) * S + np.sqrt(share) * pers, t
 
 
-def draw(faces: Faces, w: World, rng: np.random.Generator) -> Draw:
+def draw(faces: Faces, w: World, rng: np.random.Generator,
+         B_set: dict[tuple[str, str], float] | None = None) -> Draw:
+    """B_set: {(디자인 특성, 얼굴 기하): 값} — 얼굴 기하가 집단 이상점을 옮기는 계수를 고정한다 (07-3 규칙 검증용).
+    난수 순서는 바뀌지 않으므로 B_set이 없으면 06장과 같은 세계가 나온다."""
     curv = rng.uniform(0.5, 1.5, len(CONT))
     m0 = rng.normal(0, 0.3, len(CONT))
     B = rng.normal(0, 0.5, (len(CONT), len(GEOM)))
+    for (k, j), v in (B_set or {}).items():
+        B[CONT.index(k), GEOM.index(j)] = v
     pop = Taste(rng, 0.0, 0.7, before_mean=-0.5)
     expert_view = Taste(rng, 0.5, 0.5)
     B_rule = B + rng.normal(0, 0.5 * w.rule_error, B.shape)
