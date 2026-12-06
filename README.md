@@ -49,6 +49,7 @@ uv sync --extra stats        # 05~06장: statsmodels, scikit-learn, pingouin
 uv sync --extra bayes        # 06장: PyMC
 uv sync --extra ml           # 06·08장: PyTorch, OpenCLIP, LightGBM, XGBoost
 uv sync --extra ontology     # 07장: jsonschema, rdflib
+uv sync --extra app          # 05·08장: FastAPI, uvicorn (평가 웹앱, 엔진 API)
 ```
 
 GPU에서 PyTorch를 쓰려면 사용하는 CUDA 버전에 맞는 PyTorch 빌드를 설치하세요.

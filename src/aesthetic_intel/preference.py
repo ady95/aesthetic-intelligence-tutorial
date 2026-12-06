@@ -164,9 +164,11 @@ def _person(rng: np.random.Generator, w: World, Xf: np.ndarray, curv: np.ndarray
 
 
 def draw(faces: Faces, w: World, rng: np.random.Generator,
-         B_set: dict[tuple[str, str], float] | None = None) -> Draw:
+         B_set: dict[tuple[str, str], float] | None = None,
+         S_anchor: dict[str, np.ndarray] | None = None, anchor_share: float = 0.0) -> Draw:
     """B_set: {(디자인 특성, 얼굴 기하): 값} — 얼굴 기하가 집단 이상점을 옮기는 계수를 고정한다 (07-3 규칙 검증용).
-    난수 순서는 바뀌지 않으므로 B_set이 없으면 06장과 같은 세계가 나온다."""
+    S_anchor·anchor_share(ν): 집단 취향을 S = z(√(1-ν)·S_디자인 + √ν·z(anchor))로 바꾼다 (08-4: 실제 VLM 판단을
+    집단 취향의 일부로 두는 시나리오). 둘 다 난수를 쓰지 않으므로, 주지 않으면 06장과 같은 세계가 나온다."""
     curv = rng.uniform(0.5, 1.5, len(CONT))
     m0 = rng.normal(0, 0.3, len(CONT))
     B = rng.normal(0, 0.5, (len(CONT), len(GEOM)))
@@ -184,6 +186,8 @@ def draw(faces: Faces, w: World, rng: np.random.Generator,
         Xf = faces.X.loc[cids].to_numpy()
         z = faces.geom.loc[fid].to_numpy()
         S = pop.score(Xf, curv, m0 + B @ z)
+        if S_anchor is not None and anchor_share > 0:
+            S = _z(np.sqrt(1 - anchor_share) * S + np.sqrt(anchor_share) * _z(np.asarray(S_anchor[fid], float)))
 
         u, t = _person(rng, w, Xf, curv, S, w.personal)
         # 전문가: 집단 취향 + 전문가 공통 관점, 전문가마다 판단 흔들림과 관대함(편향)
