@@ -27,7 +27,7 @@ uv run python experiments/ch09_transfer/09_render_batch.py --domain hair --platf
 uv run python experiments/ch09_transfer/09_1_lip.py          # VLM 2,292회 (약 10달러) + 측정·분석
 uv run python experiments/ch09_transfer/09_2_hair.py         # VLM 2,034회 (약 9달러)
 uv run python experiments/ch09_transfer/09_3_harmony.py      # 합성 240장 + VLM 1,440회 (약 6달러), 08-2·09-1·09-2 결과를 읽음
-uv run python experiments/ch09_transfer/09_4_transfer.py     # 가상 세계 (약 4분), 09-1·09-2 측정값을 읽음
+uv run python experiments/ch09_transfer/09_4_transfer.py     # 가상 세계 (약 3분), 09-1·09-2 측정값을 읽음
 uv run python experiments/ch09_transfer/09_5_reuse_audit.py  # 재사용 점검 (git 필요)
 ```
 
