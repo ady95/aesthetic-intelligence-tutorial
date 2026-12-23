@@ -3,6 +3,8 @@ name = "aesthetic-intelligence-tutorial"
 version = "0.1.0"
 description = "「AI 뷰티테크 따라하기」 연구 실험·재현 코드"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11,<3.13"
 dependencies = [
     "openai>=1.60",
