@@ -1,0 +1,46 @@
+{
+  "repo": "ady95/aesthetic-intelligence-tutorial",
+  "tag": "data-synthetic-v1",
+  "assets": {
+    "faces": {
+      "file": "synthetic-v1_faces.zip",
+      "folder": "synthetic_v1",
+      "description": "합성 인물 30명 + 부적합 사진 3장",
+      "files": 35,
+      "bytes": 75632599,
+      "sha256": "dcb77f3c7604bed6d3d524a84623b90658cf02cbb16bbface355f30b4d5711f1"
+    },
+    "brow-sweep": {
+      "file": "synthetic-v1_brow-sweep.zip",
+      "folder": "renders/03_4_20261203_122903",
+      "description": "눈썹 파라미터 렌더 (03-4, 04장, 07장)",
+      "files": 50,
+      "bytes": 142886328,
+      "sha256": "4492326c98a1504d4f9d44008ad802432c69c61a2eee6de492990a35c56cc188"
+    },
+    "brow-candidates": {
+      "file": "synthetic-v1_brow-candidates.zip",
+      "folder": "renders/05_2_20261205_224555",
+      "description": "눈썹 후보 렌더 (05-2~05-4, 06-4, 08·09장)",
+      "files": 392,
+      "bytes": 1176447908,
+      "sha256": "6a773d361a5ea79cf27df6b1f8d2041c321a949dea543966900babffbbc49edc"
+    },
+    "lip": {
+      "file": "synthetic-v1_lip.zip",
+      "folder": "renders/09_lip_20261207_014024",
+      "description": "입술 렌더 (09장)",
+      "files": 752,
+      "bytes": 1172407621,
+      "sha256": "41983511fb4307c53b08486abe2a04b19c047fb808305034e38012c186824811"
+    },
+    "hair": {
+      "file": "synthetic-v1_hair.zip",
+      "folder": "renders/09_hair_20261207_014756",
+      "description": "헤어 렌더 (09장)",
+      "files": 650,
+      "bytes": 1052261177,
+      "sha256": "78d2b21693c83ba06652229f98416e3e3bc155cc310f0bdb89ba5f3e1cd88801"
+    }
+  }
+}

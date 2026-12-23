@@ -36,7 +36,7 @@ def ensure_model(path: Path = MODEL_PATH) -> Path:
 
 
 def model_sha256(path: Path = MODEL_PATH) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return hashlib.sha256(ensure_model(Path(path)).read_bytes()).hexdigest()
 
 
 def load_rgb(path: str | Path) -> np.ndarray:

@@ -2,7 +2,7 @@
 
 위키독스 책 「[AI 뷰티테크 따라하기](https://wikidocs.net/book/22426)」의 연구 실험·재현 코드입니다.
 
-책의 각 연구 장(03~09장)에서 수행한 특성 추출, VLM 벤치마크, 선호도 학습, 순위 실험을 이 저장소의 코드로 재현할 수 있습니다. 예제 데이터는 AI로 생성한 가상 인물(합성 인물)만 사용합니다.
+책의 각 연구 장(03~09장)에서 수행한 특성 추출, VLM 벤치마크, 선호도 학습, 순위 실험의 코드입니다. 예제 데이터(AI로 생성한 가상 인물 사진과 스타일 렌더)를 내려받으면 저장된 이미지로 측정과 분석을 다시 실행할 수 있습니다. VLM 실험에는 API 키와 비용이 들고 응답이 매번 달라질 수 있습니다. 렌더를 새로 만드는 시뮬레이션 플랫폼은 들어 있지 않습니다.
 
 ## 구성
 
@@ -14,6 +14,7 @@ src/aesthetic_intel/   공통 모듈
   records.py           실험 실행 기록 (일자·모델 ID·데이터 규모·커밋)
 experiments/           장별 실험 코드 (ch03~ch09)
 scripts/check_env.py   환경 점검
+scripts/fetch_data.py  예제 데이터 내려받기
 notebooks/             분석 노트북
 data/                  예제 데이터 (git 미추적, data/README.md 참고)
 results/               실험 산출물 (git 미추적)
@@ -37,6 +38,7 @@ tests/
 ```bash
 uv sync                      # 기본 패키지 + 개발 도구
 cp .env.example .env         # OPENAI_API_KEY, OPENAI_MODEL 입력
+uv run python scripts/fetch_data.py   # 예제 데이터 (약 210 MiB, 전체는 --all)
 uv run python scripts/check_env.py
 uv run pytest
 ```
@@ -62,14 +64,14 @@ uv run python scripts/check_env.py --api
 
 ## 데이터와 개인정보
 
-- 예제 데이터는 AI로 생성한 가상 인물 사진입니다. 준비 방법과 사용 규칙은 [data/README.md](data/README.md)를 보세요.
+- 예제 데이터는 AI로 생성한 가상 인물 사진입니다. 준비 방법과 사용 규칙은 [data/README.md](data/README.md), 이용 조건은 [data/NOTICE.md](data/NOTICE.md)를 보세요.
 - 합성 인물 manifest의 속성은 생성 프롬프트의 의도값이며 정답 라벨이 아닙니다.
 - 실제 참여자의 얼굴 이미지와 개인별 평가 원자료는 이 저장소에 포함하지 않습니다.
 - 이 연구는 사람의 외모에 점수를 매기지 않습니다. 평가 대상은 "사람과 스타일의 관계"입니다.
 
 ## 라이선스
 
-이 저장소의 코드는 [MIT 라이선스](LICENSE)로 배포합니다. 위키독스 책의 원고와 `uv sync`로 설치하는 외부 패키지, 실험에서 내려받는 외부 모델에는 각자의 라이선스와 이용 조건이 적용됩니다.
+이 저장소의 코드는 [MIT 라이선스](LICENSE)로 배포합니다. 예제 데이터에는 별도 조건([data/NOTICE.md](data/NOTICE.md))이 적용됩니다. 위키독스 책의 원고와 `uv sync`로 설치하는 외부 패키지, 실험에서 내려받는 외부 모델에는 각자의 라이선스와 이용 조건이 적용됩니다.
 
 ## AI 활용 안내
 

@@ -87,11 +87,11 @@ def test_rank_excludes_fail_and_flag_option():
 def test_draw_anchor_keeps_world_without_share():
     from aesthetic_intel.synthetic import load_faces
 
-    ids = [f.face_id for f in load_faces()][:4]
     try:
+        ids = [f.face_id for f in load_faces()][:4]
         faces = pf.Faces.load(ids)
     except FileNotFoundError:
-        pytest.skip("03-1 결과 없음")
+        pytest.skip("합성 인물 데이터 또는 03-1 결과 없음")
     a = pf.draw(faces, pf.World(), np.random.default_rng(3))
     b = pf.draw(faces, pf.World(), np.random.default_rng(3), S_anchor={f: np.arange(12.0) for f in ids})
     assert all(np.array_equal(a.u[f], b.u[f]) and a.pairs[f].y.equals(b.pairs[f].y) for f in ids)
