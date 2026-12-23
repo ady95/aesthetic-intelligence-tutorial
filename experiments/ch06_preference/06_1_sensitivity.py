@@ -39,8 +39,8 @@ PI = 0.5
 I_, J_ = np.triu_indices(12, 1)
 
 
-def respond(d: pf.Draw, faces: pf.Faces, kind: str, rng: np.random.Generator) -> None:
-    """응답만 다시 만든다 (취향은 그대로)."""
+def respond(d: pf.Draw, faces: pf.Faces, kind: str, rng: np.random.Generator, rng_lapse: np.random.Generator) -> None:
+    """응답만 다시 만든다 (취향은 그대로). 무작위 선택 추첨은 따로 뽑아 다른 난수의 순서를 바꾸지 않는다."""
     for f in faces.face_ids:
         u, sch = d.u[f], d.pairs[f]
         li, ri = pf.pair_index(sch, faces.cids[f])
@@ -48,7 +48,7 @@ def respond(d: pf.Draw, faces: pf.Faces, kind: str, rng: np.random.Generator) ->
         y = rng.random(len(sch)) < pf.sigmoid(2.0 * du)
         z, noise = pf.zscore_within(rng.normal(size=12)), rng.normal(0, 0.8, 12)
         if kind == "lapse":
-            y = np.where(rng.random(len(sch)) < 0.15, coin, y)
+            y = np.where(rng_lapse.random(len(sch)) < 0.15, coin, y)
         elif kind == "dead":
             y = np.where(np.abs(du) < 0.5, coin, y)
         lat = np.sqrt(0.7) * u + np.sqrt(0.3) * z if kind == "gap" else u
@@ -69,7 +69,8 @@ def part1(r: int) -> list[dict]:
     out = []
     for kind in WORLDS:
         d = pf.draw(faces, pf.World(personal=PI), np.random.default_rng([SEED, 61, r]))
-        respond(d, faces, kind, np.random.default_rng([SEED, 611, r]))  # 방식끼리 같은 난수
+        # 방식끼리 같은 난수 (lapse 추첨만 별도 난수열)
+        respond(d, faces, kind, np.random.default_rng([SEED, 611, r]), np.random.default_rng([SEED, 612, r]))
         data = pf.client_data(faces, d)
         C = {f: pf.components(d, f) for f in ids}
         F = {f: np.column_stack([faces.X.loc[faces.cids[f]].to_numpy(), C[f][:, [0, 1, 2, 4]]]) for f in ids}

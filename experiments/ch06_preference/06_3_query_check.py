@@ -1,9 +1,9 @@
-"""06-3·06-5 보완(사후 분석): 라플라스 근사로 고른 다음 질문이 정확한 사후분포로 고른 질문과 같은가.
+"""06-3·06-5 보완(사후 분석): 라플라스 근사로 고른 다음 질문이 중요도 표집으로 고른 질문과 같은가.
 
     uv run python experiments/ch06_preference/06_3_query_check.py [--reps 10] [--workers 8]
 
 06-3은 MCMC를 한 세계에서만 대조했고, 06-5의 질문 선택은 라플라스 평균·공분산을 쓴다. 공통 점수와 τ를 고정하면 고객 한 명의
-b는 12차원이라, 라플라스 근사를 제안분포(자유도 5의 다변량 t)로 하는 중요도 표집으로 사후분포를 사실상 정확히 계산할 수 있다.
+b는 12차원이라, 라플라스 근사를 제안분포(자유도 5의 다변량 t)로 하는 중요도 표집으로 사후분포를 더 세밀하게 계산할 수 있다.
 - 같은 응답 이력(라플라스 BALD로 물은 이력)에서 n = 0~11의 다음 질문을 두 방법으로 고른다
   exact: H[E p] − E[H p]를 표본으로 계산.  floor: 독립 표본 두 벌의 exact끼리 비교 (표집 오차만으로 갈리는 정도)
 - 고른 질문의 정보량 손실 = 1 − exact 정보량(라플라스 선택) / exact 정보량(exact 선택)
@@ -26,6 +26,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 from aesthetic_intel import engine as en
 from aesthetic_intel import pafd
@@ -40,7 +41,7 @@ N_MAX, N_DRAW, DF = 12, 20000, 5
 
 
 def posterior(cl, rng) -> tuple[np.ndarray, np.ndarray, float]:
-    """b의 정확한 사후분포 표본 (표본, 가중치, 유효 표본 비율)."""
+    """중요도 표집으로 얻은 b의 사후분포 표본 (표본, 가중치, 유효 표본 비율)."""
     if not cl.L:
         return rng.standard_normal((N_DRAW, 12)) * cl.tau, np.full(N_DRAW, 1 / N_DRAW), 1.0
     Lc = np.linalg.cholesky(cl.S)
@@ -132,10 +133,10 @@ def main() -> None:
     for (pi, n), g in p.groupby(level=[0, 1]):
         for met in ("true_acc", "top1"):
             x = (g[(met, "exact")] - g[(met, "laplace")]).to_numpy()
-            se = x.std(ddof=1) / np.sqrt(len(x))
+            se, tq = x.std(ddof=1) / np.sqrt(len(x)), stats.t.ppf(0.975, len(x) - 1)  # 반복 수가 적어 t 분포를 쓴다
             dd.append({"pi": pi, "n": n, "metric": met, "laplace": round(float(g[(met, "laplace")].mean()), 4),
                        "exact": round(float(g[(met, "exact")].mean()), 4), "diff": round(float(x.mean()), 4),
-                       "lo": round(float(x.mean() - 1.96 * se), 4), "hi": round(float(x.mean() + 1.96 * se), 4)})
+                       "lo": round(float(x.mean() - tq * se), 4), "hi": round(float(x.mean() + tq * se), 4)})
     summary = {"overall": sel[sel.n > 0][cols].mean().round(4).to_dict(), "min_ess": round(float(sel.ess.min()), 4),
                "loss_p95": round(float(sel[sel.n > 0].loss.quantile(0.95)), 4),
                "by_n": sel.groupby("n")[cols].mean().round(4).reset_index().to_dict("records"),
