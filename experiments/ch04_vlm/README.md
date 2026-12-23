@@ -33,6 +33,9 @@ uv run python experiments/ch04_vlm/04_4_prompt_knowledge.py --batch data/renders
 
 # 04-5: 판단과 무관한 조작(이미지 품질·출처 표시·고객 의견)에 대한 민감도. base 재측정 기준에 04-4 결과 사용
 uv run python experiments/ch04_vlm/04_5_bias_probe.py --batch data/renders/03_4_<배치ID> --prev results/<04-4 폴더>
+
+# 04-5·07-4 단서 효과의 얼굴별 점검 (사후 분석, API 호출 없음). 04-5, 04-5 보완, 07-4 결과를 읽음
+uv run python experiments/ch04_vlm/04_5_face_check.py
 ```
 
 로컬 VLM(`src/aesthetic_intel/local_vlm.py`)은 가중치 revision을 고정하고 transformers의 Hub 커널 자동 다운로드를
