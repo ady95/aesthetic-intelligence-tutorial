@@ -22,6 +22,8 @@ uv run python experiments/ch06_preference/06_2_bradley_terry.py    # 공통·고
 uv run python experiments/ch06_preference/06_3_bayesian.py         # 계층 베이즈, 보정, PyMC 대조 (--skip-mcmc)
 uv run python experiments/ch06_preference/06_4_embedding_ltr.py    # CLIP·SigLIP 해독(GPU) + LambdaMART
 uv run python experiments/ch06_preference/06_5_active_learning.py  # 질문 선택 전략
+uv run python experiments/ch06_preference/06_1_sensitivity.py      # 사후 분석: 응답 방식, 고객 수 × 쌍 수 (약 7분, 8프로세스)
+uv run python experiments/ch06_preference/06_3_query_check.py      # 사후 분석: 라플라스 근사로 고른 다음 질문 점검 (약 15분, --workers 6)
 ```
 
 06-4는 05-2 렌더 배치(`data/renders/05_2_*`)가 필요하고, 임베딩을 `data/embeddings/`에 캐시한다.
