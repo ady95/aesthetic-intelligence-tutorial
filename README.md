@@ -43,7 +43,13 @@ uv run python scripts/check_env.py
 uv run pytest
 ```
 
-장별로 필요한 패키지는 extra로 나눠 두었습니다.
+장별로 필요한 패키지는 extra로 나눠 두었습니다. 책의 실험을 두루 실행하려면 한 번에 설치하세요. `ml`에는 PyTorch가 들어 있어 용량이 큽니다.
+
+```bash
+uv sync --extra features --extra stats --extra bayes --extra ml --extra ontology --extra app
+```
+
+`uv sync`는 명령에 적은 extra만 남기고 나머지를 제거합니다. 아래를 한 줄씩 차례로 실행하면 앞에서 설치한 패키지가 지워지므로, 필요한 extra를 한 명령에 함께 적으세요.
 
 ```bash
 uv sync --extra features     # 03장: MediaPipe, OpenCV, scikit-image
@@ -60,6 +66,23 @@ VLM 호출까지 확인하려면 다음을 실행합니다. 합성 인물 1장�
 
 ```bash
 uv run python scripts/check_env.py --api
+```
+
+## 어디까지 실행할 수 있나
+
+| 필요한 것 | 실험 |
+|---|---|
+| 없음 | 10-1 가설 집계 |
+| 예제 데이터 | 03-1~03-4, 05-1, 05-2 분석, 06장, 07-1, 07-3, 07-4 규칙 시나리오(`07_4_rule_prior.py`), 08-1, 10-4 |
+| 예제 데이터 + Chrome | 05-3, 05-4(봇이 평가 화면을 조작, `--extra render` 필요). 05-5는 이 두 결과를 읽음 |
+| 예제 데이터 + API 키(유료) | 04장, 07-2, 07-4 VLM 실험, 08-2, 09-1~09-3 |
+| 위 API 실험의 결과 | 04-5 얼굴별 점검, 07-5, 08-3~08-5, 09-4, 09-5 |
+| 공개하지 않은 시뮬레이션 플랫폼 | 렌더를 새로 만드는 `*_render_batch.py`. 만든 렌더는 예제 데이터에 들어 있음 |
+
+새로 받은 저장소에서 03-1~03-4, 05-1, 05-2 분석, 06-1, 07-1, 08-1, 10-1을 실행해 집계 수치가 책의 실행 기록과 같은 것을 확인했습니다(2026-12-23, Windows, RTX 3090). 실험은 앞 절의 결과를 읽으므로 03-1, 03-2부터 순서대로 실행하세요.
+
+```bash
+uv run python experiments/ch10_synthesis/10_1_hypotheses.py   # 데이터 없이 실행되는 예
 ```
 
 ## 데이터와 개인정보
