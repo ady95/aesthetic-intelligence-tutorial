@@ -25,6 +25,7 @@ uv run python experiments/ch08_engine/08_1_architecture.py     # 구조 계약 +
 uv run python experiments/ch08_engine/08_2_engines.py          # VLM 2,340회 (OpenAI 키, 약 11달러) + 분석
 uv run python experiments/ch08_engine/08_3_ranking_api.py      # 게이트·API·재렌더·피드백 봇 (08-2 결과를 읽음)
 uv run python experiments/ch08_engine/08_4_model_compare.py    # M0~M7·제거 실험, 12개 세계 × 100회 (약 5분, 8프로세스)
+uv run python experiments/ch08_engine/08_4_baselines.py        # 사후 분석: 고객 정보만 쓴 기준선, VLM + 고객 정보 (08-4 결과를 읽음, 약 5분)
 uv run python experiments/ch08_engine/08_5_cost.py             # 단계별 시간·비용 (GPU, 08-2·08-3·08-4 결과를 읽음)
 uv run python experiments/ch08_engine/08_5_profile_cv.py       # CV 측정 단계 cProfile 분해
 ```
