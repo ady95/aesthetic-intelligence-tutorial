@@ -1,7 +1,7 @@
 [project]
 name = "aesthetic-intelligence-tutorial"
 version = "0.1.0"
-description = "「AI는 아름다움을 어떻게 판단하는가?」 연구 실험·재현 코드"
+description = "「AI 뷰티테크 따라하기」 연구 실험·재현 코드"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [
