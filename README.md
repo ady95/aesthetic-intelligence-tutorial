@@ -102,7 +102,7 @@ uv run python experiments/ch10_synthesis/10_1_hypotheses.py   # 데이터 없이
 
 ## 라이선스
 
-이 저장소의 코드는 [MIT 라이선스](LICENSE)로 배포합니다. 예제 데이터에는 별도 조건([data/NOTICE.md](data/NOTICE.md))이 적용됩니다. 위키독스 책의 원고와 `uv sync`로 설치하는 외부 패키지, 실험에서 내려받는 외부 모델에는 각자의 라이선스와 이용 조건이 적용됩니다.
+이 저장소의 코드는 [MIT 라이선스](LICENSE)로 배포합니다. 책 표지 이미지(`assets/book-cover.jpg`)는 MIT 라이선스 대상이 아닙니다. 예제 데이터에는 별도 조건([data/NOTICE.md](data/NOTICE.md))이 적용됩니다. 위키독스 책의 원고와 `uv sync`로 설치하는 외부 패키지, 실험에서 내려받는 외부 모델에는 각자의 라이선스와 이용 조건이 적용됩니다.
 
 ## AI 활용 안내
 
